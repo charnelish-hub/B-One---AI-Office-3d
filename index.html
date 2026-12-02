@@ -16,7 +16,7 @@
   body[data-theme="gelap"] .roomLabel,body[data-theme="blueprint"] .roomLabel{color:#fff;background:rgba(10,14,22,.6);box-shadow:none;}
   body[data-theme="terang"] .legend{background:rgba(255,250,240,.95);box-shadow:0 2px 10px rgba(80,60,30,.2);}
   body[data-theme="terang"] .legend .hint{color:#8a7f68;}
-  .editing #world > div{pointer-events:none;}
+  .editing #world > div{pointer-events:none;display:none;}
   .editing .fitem,.editing .fdoor{cursor:grab;}
   .editing .fitem:hover,.editing .fdoor:hover{filter:drop-shadow(0 0 2px #ffb703);}
   .fitem.sel,.fdoor.sel{filter:drop-shadow(0 0 3px #00b4ff) drop-shadow(0 0 7px #00b4ff);}
@@ -72,7 +72,8 @@
   .statusdot.break{background:#8b8bff;}
   .tag{margin-top:2px;font-size:7px;font-weight:600;color:#fff;background:rgba(10,14,22,.78);padding:1px 4px;border-radius:999px;white-space:nowrap;max-width:48px;overflow:hidden;text-overflow:ellipsis;display:inline-block;position:relative;}
   .lego:hover{z-index:9;}
-  .lego:hover .tag{max-width:none;overflow:visible;}
+  .tag{opacity:0;transition:opacity .15s;}
+  .lego:hover .tag,.lego.sel .tag{opacity:1;max-width:none;overflow:visible;}
   .task{position:absolute;top:-26px;left:50%;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--border);color:var(--text);font-size:8.5px;padding:3px 6px;border-radius:6px;white-space:normal;max-width:120px;text-align:center;opacity:0;pointer-events:none;transition:opacity .15s;box-shadow:0 4px 10px rgba(0,0,0,.4);z-index:5;}
   .lego:hover .task{opacity:1;}
   .lego.seated .torso{border-radius:4px 4px 7px 7px;}
@@ -425,8 +426,8 @@ const DOORS = {
   pelaksana: { gx:3.4,  gy:5.3, edge:'right'  },
   lnd:       { gx:3.4,  gy:9.9, edge:'right'  },
   bermain:   { gx:12,   gy:6,   edge:'left'   },
-  pantry:    { gx:11,   gy:1.5, edge:'right'  },
-  toilet:    { gx:12,   gy:1.5, edge:'left'   },
+  pantry:    { gx:11,   gy:2.2, edge:'right'  },
+  toilet:    { gx:12,   gy:2.2, edge:'left'   },
 };
 /* floor 2 doors - purely visual (no one ever walks floor 2, so these never
    touch the corridor/pathfinding logic above), all opening onto each
@@ -582,7 +583,7 @@ function wallsAll(rooms,z0){
   return { back, front };
 }
 
-const PLAQUE_OBST = { 'training:N':[[3.0,4.8]], 'bermain:W':[[3.0,4.1]], 'meeting:N':[[1.5,3.7]] };
+const PLAQUE_OBST = { 'training:N':[[3.0,4.8]], 'bermain:W':[[4.3,5.2]], 'meeting:N':[[1.5,3.7]] };
 function plaqueSlot(rm, z0, west, lenT, frac){
   const span = west ? rm.h : rm.w, edge = west ? 'left' : 'top';
   const D = (z0 ? DOORS2 : DOORS)[rm.id];
@@ -667,15 +668,15 @@ const AGENTS = [
     tasks:['Membagi tugas ke tim L&D','Memantau status semua agent','Menyiapkan ringkasan harian'], status:'running' },
   { id:'lnd1', name:'L&D Leader', room:'lnd', color:'#2fae8a', g:seatF1('lnd',0.9,1.0),
     tasks:['Menentukan strategi pelatihan','Menyusun anggaran training'], status:'running' },
-  { id:'lnd2', name:'Instructional Designer 1', room:'lnd', color:'#34d399', g:seatF1('lnd',2.5,1.0),
+  { id:'lnd2', name:'Instructional Designer 1', room:'lnd', color:'#34d399', g:seatF1('lnd',2.2,1.0),
     tasks:['Merancang kurikulum leadership','Menyusun modul bab 3'], status:'running' },
   { id:'lnd3', name:'Instructional Designer 2', room:'lnd', color:'#34d399', g:seatF1('lnd',0.9,2.3),
     tasks:['Menyusun silabus onboarding','Mendesain slide materi'], status:'running' },
-  { id:'lnd4', name:'Trainer / Facilitator', room:'lnd', color:'#5fd6c0', g:seatF1('lnd',2.5,2.3),
+  { id:'lnd4', name:'Trainer / Facilitator', room:'lnd', color:'#5fd6c0', g:seatF1('lnd',2.2,2.3),
     tasks:['Menyiapkan sesi fasilitasi','Menyusun ice-breaker peserta'], status:'idle' },
   { id:'lnd5', name:'Training Coordinator', room:'lnd', color:'#8fe3c6', g:seatF1('lnd',0.9,3.6),
     tasks:['Menjadwalkan sesi batch Desember','Registrasi peserta baru'], status:'waiting' },
-  { id:'lnd6', name:'L&D Analyst', room:'lnd', color:'#1f8f72', g:seatF1('lnd',2.5,3.6),
+  { id:'lnd6', name:'L&D Analyst', room:'lnd', color:'#1f8f72', g:seatF1('lnd',2.2,3.6),
     tasks:['Mengukur efektivitas training','Menyusun training matrix'], status:'idle' },
   { id:'tp1', name:'MOT / Project Lead', room:'pelaksana', color:'#b06bf0', g:seatF1('pelaksana',0.8,1.0), dir:'N',
     tasks:['Mengarahkan jalannya pelatihan','Mengambil keputusan utama program'], status:'running' },
@@ -1102,14 +1103,14 @@ function buildScene(){
     svg += `<circle cx="${cb.x.toFixed(1)}" cy="${cb.y.toFixed(1)}" r="2.4" fill="#fafafa" stroke="#cfd3da" stroke-width=".4"/>`;
     svg += box3d(13.0,8.0,14.2,8.04,zf,1.2,C('#d9b073','#b58c4e','#c79d60'));
   });
-  item('cue-rack','Rak tongkat bilyard',12.1,6.6,()=>{
-    [6.2,6.5,6.8].forEach(r=> svg += box3d(12.08,r,12.12,r+0.04,0,40,C('#d9b073','#b58c4e','#c79d60')));
-    svg += box3d(12.02,6.1,12.18,7.0,12,2,billiardRail);
+  item('cue-rack','Rak tongkat bilyard',12.1,8.0,()=>{
+    [7.6,7.9,8.2].forEach(r=> svg += box3d(12.08,r,12.12,r+0.04,0,40,C('#d9b073','#b58c4e','#c79d60')));
+    svg += box3d(12.02,7.5,12.18,8.4,12,2,billiardRail);
   });
 
   // pelaksana & dev
   svg += rug(0.4,4.2,3.0,6.2,0,'#bfa3d9');
-  item('speaker-p','Speaker',0.35,3.25,()=>{ svg += box3d(0.15,3.1,0.55,3.4,0,22, { top:'#394258', left:'#262c3c', right:'#2f3649' }); });
+  item('speaker-p','Speaker',3.15,6.85,()=>{ svg += box3d(2.95,6.7,3.3,7.0,0,22, { top:'#394258', left:'#262c3c', right:'#2f3649' }); });
   item('whiteboard-p','Whiteboard Pelaksana',1.45,7.2,()=>{ svg += box3d(0.2,7.12,2.7,7.27,8,24, whiteboard); });
   item('whiteboard-l','Whiteboard Dev',1.55,7.67,()=>{ svg += box3d(0.3,7.62,2.8,7.72,8,24, whiteboard); });
   svg += rug(0.3,8.1,3.1,12.0,0,'#8fcfae');
