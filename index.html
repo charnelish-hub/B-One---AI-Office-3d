@@ -59,11 +59,21 @@
   .lego{position:absolute;width:22px;transform:translate(-50%,-100%);text-align:center;cursor:pointer;user-select:none;transition:left 1.4s ease, top 1.4s ease;z-index:3;}
   .lego .body{animation:bob 2.2s ease-in-out infinite;}
   @keyframes bob{0%,100%{transform:translateY(0);}50%{transform:translateY(-2px);}}
-  .lego .head{width:12px;height:12px;border-radius:50%;margin:0 auto;position:relative;box-shadow:inset 0 -2px 0 rgba(0,0,0,.15);}
-  .lego .head:after{content:'';position:absolute;top:-3px;left:50%;transform:translateX(-50%);width:5px;height:4px;border-radius:2px;background:inherit;filter:brightness(.8);}
-  .lego .torso{width:16px;height:13px;border-radius:4px;margin:1px auto 0;position:relative;box-shadow:inset 0 -3px 0 rgba(0,0,0,.15);}
-  .lego .legs{width:14px;height:5px;margin:0 auto;display:flex;gap:1.5px;}
-  .lego .legs i{flex:1;background:#2b2f38;border-radius:0 0 2px 2px;}
+  .lego{height:34px;}
+  .lego .tag{position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:1px;}
+  .lego .body{position:relative;width:22px;height:34px;margin:0 auto;}
+  .lego .head{width:11px;height:11px;border-radius:3px;position:absolute;left:5.5px;top:0;background:#f6c744;box-shadow:inset 0 -2px 0 rgba(0,0,0,.12);}
+  .lego .head:before{content:'';position:absolute;left:-.5px;top:-2.5px;width:12px;height:5.5px;border-radius:4px 4px 1.5px 1.5px;background:#7a3b1d;}
+  .lego .head:after{content:'';position:absolute;left:2.4px;top:5px;width:1.4px;height:1.6px;background:#222;box-shadow:4.4px 0 0 #222;border-radius:1px;}
+  .lego .torso{width:14px;height:12px;border-radius:2px 2px 1px 1px;position:absolute;left:4px;top:11.5px;box-shadow:inset 0 -3px 0 rgba(0,0,0,.15);}
+  .lego .arm{position:absolute;top:12px;width:4px;height:10px;border-radius:2px;box-shadow:inset 0 -2px 0 rgba(0,0,0,.15);}
+  .lego .arm:after{content:'';position:absolute;left:0;bottom:-3.5px;width:4px;height:4px;border-radius:50%;background:#f6c744;}
+  .lego .arm.l{left:0;}.lego .arm.r{right:0;}
+  .lego.seated .arm{height:7px;}
+  .lego .legs{position:absolute;left:4px;top:23.5px;width:14px;height:10.5px;display:flex;gap:2px;}
+  .lego .legs i{flex:1;background:#4b4f63;border-radius:0 0 1px 1px;position:relative;}
+  .lego .legs i:after{content:'';position:absolute;left:-.5px;right:-.5px;bottom:-1px;height:2.5px;background:#2b2f38;border-radius:1px 2px 1px 1px;}
+  .lego.seated .legs{height:8px;}
   .lego .ring{position:absolute;left:50%;bottom:-1px;transform:translateX(-50%);width:20px;height:4px;border-radius:50%;background:rgba(0,0,0,.3);filter:blur(1px);}
   .lego .statusdot{position:absolute;top:-1px;right:1px;width:6px;height:6px;border-radius:50%;border:1.5px solid #0b0e16;}
   .statusdot.running{background:var(--good);}
@@ -76,7 +86,6 @@
   .lego:hover .tag,.lego.sel .tag{opacity:1;max-width:none;overflow:visible;}
   .task{position:absolute;top:-26px;left:50%;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--border);color:var(--text);font-size:8.5px;padding:3px 6px;border-radius:6px;white-space:normal;max-width:120px;text-align:center;opacity:0;pointer-events:none;transition:opacity .15s;box-shadow:0 4px 10px rgba(0,0,0,.4);z-index:5;}
   .lego:hover .task{opacity:1;}
-  .lego.seated .torso{border-radius:4px 4px 7px 7px;}
   .lego-mini{position:absolute;width:15px;transform:translate(-50%,-100%) scale(0.82);text-align:center;pointer-events:none;z-index:1;transition:opacity .3s;}
   .lego-mini .head{width:9px;height:9px;border-radius:50%;margin:0 auto;box-shadow:inset 0 -1px 0 rgba(0,0,0,.15);}
   .lego-mini .torso{width:12px;height:10px;border-radius:3px 3px 6px 6px;margin:1px auto 0;box-shadow:inset 0 -2px 0 rgba(0,0,0,.15);}
@@ -660,7 +669,7 @@ function seatF1(id, dc, dr){ const rm = ROOMS1.find(x=>x.id===id); return { gx:r
 function seatF2(id, dc, dr){ const rm = ROOMS2.find(x=>x.id===id); return { gx:rm.c+dc, gy:rm.r+dr, elev:FLOOR2_BASE }; }
 
 const AGENTS = [
-  { id:'lobby1', name:'Resepsionis AI', room:'lobby', color:'#e0956b', g:seatF1('lobby',1.0,0.2),
+  { id:'lobby1', name:'Resepsionis AI', room:'lobby', color:'#e0956b', g:seatF1('lobby',1.0,0.1),
     tasks:['Menyambut tamu & peserta training','Mengarahkan ke ruang yang dituju','Mencatat kehadiran tamu'], status:'running' },
   { id:'manager', name:'Training Manager', room:'manager', color:'#d4a537', g:seatF2('manager',1.3,1.5), floor2:true, dir:'E',
     tasks:['Meninjau anggaran program','Menyelaraskan program dgn target bisnis','Approve pengajuan budget'], status:'running' },
@@ -713,10 +722,11 @@ function recomputeAgentPositions(){
     // everyone except the receptionist sits in the chair drawn right next
     // to their desk (same offset the desk+chair furniture loop uses), at
     // the chair's seat height - not floating above the desk's own center.
-    a.seated = a.room !== 'lobby';
+    a.seated = true;
     const off = chairOffset(a.dir);
-    const gx = a.g.gx + (a.seated ? off.dc : 0), gy = a.g.gy + (a.seated ? off.dr : 0);
-    const z = a.seated ? a.g.elev + 15 : a.g.elev + 22;
+    const sOff = a.room !== 'lobby';
+    const gx = a.g.gx + (sOff ? off.dc : 0), gy = a.g.gy + (sOff ? off.dr : 0);
+    const z = a.g.elev;  // kaki menapak lantai (duduk: kaki menggantung di depan kursi)
     const p = project(gx, gy, z);
     a.seatPos = { x:p.x, y:p.y };
     a.pos = { x:p.x, y:p.y };
@@ -1269,12 +1279,13 @@ function buildLabels(){
 function legoHtml(a){
   // seated agents skip the legs (tucked under the desk, out of sight) and
   // sit a touch lower so they read as sitting in the chair, not standing on it
-  const legsHtml = a.seated ? '' : `<div class="legs"><i></i><i></i></div>`;
+  const legsHtml = `<div class="legs"><i></i><i></i></div>`;
   return `
     <div class="body">
-      <div class="head" style="background:${a.color}"></div>
-      <div class="torso" style="background:${a.color}"></div>
       ${legsHtml}
+      <div class="arm l" style="background:${a.color}"></div><div class="arm r" style="background:${a.color}"></div>
+      <div class="torso" style="background:${a.color}"></div>
+      <div class="head"></div>
     </div>
     <div class="ring"></div>
     <div class="statusdot ${a.status}"></div>
