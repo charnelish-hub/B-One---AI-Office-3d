@@ -1,0 +1,1719 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>B One Corp · Office 3D Live</title>
+<style>
+  :root{
+    --bg:#0b0e16; --panel:#11151f; --panel2:#161c29; --border:#232b3d;
+    --text:#e7ecf7; --muted:#8893a8;
+    --good:#34d399; --warn:#f5b942; --bad:#f06464; --idle:#64748b;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif;height:100vh;overflow:hidden;}
+  .app{display:flex;flex-direction:column;height:100vh;}
+  header{display:flex;align-items:center;justify-content:space-between;padding:0 16px;height:48px;border-bottom:1px solid var(--border);background:var(--panel);flex-shrink:0;}
+  header .title{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted);}
+  header .title b{color:var(--text);font-weight:600;}
+  .live{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);}
+  .live .pulse{width:8px;height:8px;border-radius:50%;background:var(--bad);box-shadow:0 0 0 0 rgba(240,100,100,.6);animation:p 1.6s infinite;}
+  @keyframes p{0%{box-shadow:0 0 0 0 rgba(240,100,100,.55);}70%{box-shadow:0 0 0 7px rgba(240,100,100,0);}100%{box-shadow:0 0 0 0 rgba(240,100,100,0);}}
+  .controls{display:flex;gap:6px;margin-left:16px;}
+  .controls button{width:28px;height:28px;border-radius:7px;border:1px solid var(--border);background:var(--panel2);color:var(--text);font-size:15px;cursor:pointer;}
+  .controls button:hover{border-color:#3a455e;}
+  .controls button.wide{width:auto;padding:0 10px;font-size:11px;font-weight:600;white-space:nowrap;}
+  .controlsDivider{display:inline-block;width:1px;height:18px;background:var(--border);margin:0 2px;}
+
+  .viewport{position:relative;flex:1;overflow:hidden;cursor:grab;background:radial-gradient(ellipse at 50% 10%, #171e30 0%, #0a0d14 72%);}
+  .viewport.dragging{cursor:grabbing;}
+  #world{position:absolute;top:0;left:0;transform-origin:0 0;}
+  #world svg{position:absolute;top:0;left:0;overflow:visible;}
+  .roomLabel{position:absolute;transform:translate(-50%,-100%);font-size:9px;font-weight:700;color:#fff;background:rgba(10,14,22,.6);padding:2px 7px;border-radius:999px;white-space:nowrap;pointer-events:none;}
+  .roomCap{position:absolute;transform:translate(-50%,0);font-size:8px;font-weight:600;color:#fff;background:rgba(0,0,0,.4);padding:1px 5px;border-radius:999px;pointer-events:none;}
+  .floorTag{position:absolute;transform:translate(-50%,-100%);font-size:8px;font-weight:700;color:#0b0e16;background:#ffd166;padding:1px 5px;border-radius:5px;pointer-events:none;}
+
+  .lego{position:absolute;width:22px;transform:translate(-50%,-100%);text-align:center;cursor:pointer;user-select:none;transition:left 1.4s ease, top 1.4s ease;z-index:3;}
+  .lego .body{animation:bob 2.2s ease-in-out infinite;}
+  @keyframes bob{0%,100%{transform:translateY(0);}50%{transform:translateY(-2px);}}
+  .lego .head{width:12px;height:12px;border-radius:50%;margin:0 auto;position:relative;box-shadow:inset 0 -2px 0 rgba(0,0,0,.15);}
+  .lego .head:after{content:'';position:absolute;top:-3px;left:50%;transform:translateX(-50%);width:5px;height:4px;border-radius:2px;background:inherit;filter:brightness(.8);}
+  .lego .torso{width:16px;height:13px;border-radius:4px;margin:1px auto 0;position:relative;box-shadow:inset 0 -3px 0 rgba(0,0,0,.15);}
+  .lego .legs{width:14px;height:5px;margin:0 auto;display:flex;gap:1.5px;}
+  .lego .legs i{flex:1;background:#2b2f38;border-radius:0 0 2px 2px;}
+  .lego .ring{position:absolute;left:50%;bottom:-1px;transform:translateX(-50%);width:20px;height:4px;border-radius:50%;background:rgba(0,0,0,.3);filter:blur(1px);}
+  .lego .statusdot{position:absolute;top:-1px;right:1px;width:6px;height:6px;border-radius:50%;border:1.5px solid #0b0e16;}
+  .statusdot.running{background:var(--good);}
+  .statusdot.waiting{background:var(--warn);}
+  .statusdot.idle{background:var(--idle);}
+  .statusdot.break{background:#8b8bff;}
+  .tag{margin-top:2px;font-size:7.8px;font-weight:600;color:#fff;background:rgba(10,14,22,.78);padding:1px 5px;border-radius:999px;white-space:nowrap;}
+  .task{position:absolute;top:-26px;left:50%;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--border);color:var(--text);font-size:8.5px;padding:3px 6px;border-radius:6px;white-space:normal;max-width:120px;text-align:center;opacity:0;pointer-events:none;transition:opacity .15s;box-shadow:0 4px 10px rgba(0,0,0,.4);z-index:5;}
+  .lego:hover .task{opacity:1;}
+  .lego.seated .torso{border-radius:4px 4px 7px 7px;}
+  .lego-mini{position:absolute;width:15px;transform:translate(-50%,-100%) scale(0.82);text-align:center;pointer-events:none;z-index:1;transition:opacity .3s;}
+  .lego-mini .head{width:9px;height:9px;border-radius:50%;margin:0 auto;box-shadow:inset 0 -1px 0 rgba(0,0,0,.15);}
+  .lego-mini .torso{width:12px;height:10px;border-radius:3px 3px 6px 6px;margin:1px auto 0;box-shadow:inset 0 -2px 0 rgba(0,0,0,.15);}
+
+  .legend{position:absolute;left:16px;bottom:16px;background:rgba(17,21,31,.92);border:1px solid var(--border);border-radius:10px;padding:10px 12px;font-size:10.5px;color:var(--muted);max-width:250px;z-index:6;}
+  .legend b{color:var(--text);display:block;margin-bottom:4px;font-size:11px;}
+  .legend .hint{margin-top:6px;color:#6b7690;font-size:9.5px;}
+
+  .modalOverlay{position:fixed;inset:0;background:rgba(5,7,12,.62);display:flex;align-items:center;justify-content:center;z-index:50;}
+  .modalCard{position:relative;width:320px;max-width:92vw;max-height:86vh;overflow-y:auto;background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:18px;box-shadow:0 20px 60px rgba(0,0,0,.55);}
+  .modalClose{position:absolute;top:10px;right:10px;width:26px;height:26px;border-radius:50%;border:1px solid var(--border);background:var(--panel2);color:var(--text);cursor:pointer;font-size:12px;}
+  .modalHead{display:flex;align-items:center;gap:10px;margin-bottom:16px;padding-right:20px;}
+  .modalAvatar{width:30px;height:30px;border-radius:50%;flex-shrink:0;box-shadow:inset 0 -3px 0 rgba(0,0,0,.2);}
+  .modalName{font-weight:700;font-size:14px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .modalRole{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .modalRename{margin-left:auto;width:26px;height:26px;border-radius:7px;border:1px solid var(--border);background:var(--panel2);color:var(--text);cursor:pointer;flex-shrink:0;}
+  .modalSection{margin-bottom:14px;font-size:11.5px;color:var(--text);}
+  .modalSection b{display:block;margin-bottom:6px;font-size:11px;color:var(--muted);font-weight:600;}
+  .modalSection ul{margin:0;padding-left:16px;}
+  .modalSection li{margin-bottom:4px;line-height:1.4;}
+  .modalSection li.current{color:var(--good);font-weight:600;}
+  .pipeline{display:flex;gap:4px;}
+  .pipeline .stage{flex:1;text-align:center;font-size:9px;padding:6px 2px;border-radius:6px;background:var(--panel2);color:var(--muted);border:1px solid var(--border);}
+  .pipeline .stage.active{background:var(--good);color:#06281c;border-color:var(--good);font-weight:700;}
+  .pipeline .stage.done{background:#2a3344;color:var(--text);}
+  .reportCard{background:var(--panel2);border:1px solid var(--border);border-radius:8px;padding:9px 11px;cursor:pointer;transition:border-color .15s;}
+  .reportCard:hover{border-color:#3a455e;}
+  .reportCard .rname{font-weight:600;font-size:11.5px;}
+  .reportCard .rmeta{font-size:9.5px;color:var(--muted);margin-top:3px;}
+  .reportCard .rdesc{font-size:10.5px;color:var(--text);margin-top:7px;line-height:1.4;}
+  .taskBadge.revision{background:var(--warn);color:#2b1d00;border-color:var(--warn);}
+
+  .docRow{display:flex;align-items:center;gap:9px;padding:8px 7px;border-radius:8px;cursor:pointer;border:1px solid var(--border);margin-bottom:6px;background:var(--panel2);transition:border-color .15s;}
+  .docRow:hover{border-color:#3a455e;}
+  .docRow:last-child{margin-bottom:0;}
+  .docIcon{font-size:17px;flex-shrink:0;width:22px;text-align:center;}
+  .docInfo{flex:1;min-width:0;}
+  .docName{font-size:11px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .docMeta{font-size:9px;color:var(--muted);margin-top:2px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+  .docTypeBadge{font-size:8px;font-weight:700;padding:1.5px 6px;border-radius:5px;text-transform:uppercase;letter-spacing:.02em;flex-shrink:0;}
+
+  .docPagePdf,.docPageDoc{background:#f5f3ee;color:#242016;border-radius:4px;padding:20px 22px;font-family:Georgia,"Times New Roman",serif;line-height:1.7;font-size:12.5px;box-shadow:0 6px 16px rgba(0,0,0,.35);}
+  .docPageDoc{font-family:Calibri,Arial,sans-serif;}
+  .docPageTitle{font-weight:700;font-size:14px;margin-bottom:10px;border-bottom:2px solid #c9c2b2;padding-bottom:8px;}
+  .docSheetWrap{overflow-x:auto;border-radius:4px;box-shadow:0 6px 16px rgba(0,0,0,.35);}
+  .docSheet{width:100%;border-collapse:collapse;background:#f5f3ee;color:#242016;font-size:11px;}
+  .docSheet th{background:#1f8f72;color:#fff;text-align:left;padding:7px 9px;font-size:10px;white-space:nowrap;}
+  .docSheet td{padding:7px 9px;border-top:1px solid #e3ddcf;}
+  .docSheet tr:nth-child(even){background:#ece5d3;}
+  .docSlideStage{background:linear-gradient(135deg,#fef9ee,#fdeccb);color:#2b1d00;border-radius:6px;padding:24px 22px;min-height:140px;box-shadow:0 6px 16px rgba(0,0,0,.35);display:flex;flex-direction:column;justify-content:center;}
+  .docSlideTitle{font-weight:700;font-size:15px;margin-bottom:10px;}
+  .docSlideBullets{margin:0;padding-left:18px;font-size:11.5px;line-height:1.6;}
+  .docSlideNav{display:flex;align-items:center;justify-content:space-between;margin-top:8px;}
+  .docSlideNav button{width:26px;height:26px;border-radius:6px;border:1px solid var(--border);background:var(--panel2);color:var(--text);cursor:pointer;}
+  .docSlideNav button:disabled{opacity:.35;cursor:default;}
+  .docSlideNav span{font-size:10px;color:var(--muted);}
+
+  /* ---- Dashboard Profil AI Agent ---- */
+  .pfStats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-bottom:12px;}
+  .pfStat{background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:9px 11px;}
+  .pfStat .n{font-size:20px;font-weight:700;color:var(--text);line-height:1.1;}
+  .pfStat .l{font-size:9.5px;color:var(--muted);margin-top:2px;}
+  .pfFilters{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;}
+  .pfChip{font-size:10.5px;font-weight:600;padding:5px 10px;border-radius:999px;border:1px solid var(--border);background:var(--panel2);color:var(--muted);cursor:pointer;}
+  .pfChip.active{background:var(--good);color:#06281c;border-color:var(--good);}
+  .pfGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;}
+  .pfCard{background:var(--panel2);border:1px solid var(--border);border-radius:12px;padding:12px;cursor:pointer;transition:border-color .15s,transform .15s;}
+  .pfCard:hover{border-color:#3a455e;transform:translateY(-1px);}
+  .pfCardTop{display:flex;align-items:center;gap:10px;margin-bottom:8px;}
+  .pfAvatar{width:38px;height:38px;border-radius:11px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;color:#0b0e16;box-shadow:inset 0 -3px 0 rgba(0,0,0,.18);position:relative;}
+  .pfAvatar.lg{width:56px;height:56px;border-radius:16px;font-size:19px;}
+  .pfAvatar .statusdot{position:absolute;top:-3px;right:-3px;width:10px;height:10px;border-radius:50%;border:2px solid var(--panel2);}
+  .pfName{font-size:12px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .pfRole{font-size:9.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .pfDesk{font-size:10px;color:var(--muted);line-height:1.4;margin-bottom:8px;min-height:28px;}
+  .pfTags{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:9px;}
+  .pfTag{font-size:8.5px;font-weight:600;padding:2px 7px;border-radius:5px;background:#1b2233;color:#9fb0d0;border:1px solid var(--border);}
+  .pfMeters{display:flex;flex-direction:column;gap:5px;}
+  .pfMeter{display:flex;align-items:center;gap:7px;font-size:9px;color:var(--muted);}
+  .pfMeter .lbl{width:62px;flex-shrink:0;white-space:nowrap;}
+  .pfMeter .bar{flex:1;height:5px;border-radius:3px;background:#1b2233;overflow:hidden;}
+  .pfMeter .bar i{display:block;height:100%;border-radius:3px;}
+  .pfMeter .val{width:28px;text-align:right;color:var(--text);font-weight:600;}
+  .pfBack{font-size:11px;font-weight:600;color:var(--muted);background:none;border:none;cursor:pointer;padding:0;margin-bottom:12px;}
+  .pfBack:hover{color:var(--text);}
+  .pfDetailHead{display:flex;align-items:center;gap:14px;margin-bottom:14px;}
+  .pfDetailCols{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+  @media (max-width:640px){ .pfDetailCols{grid-template-columns:1fr;} }
+  .pfBox{background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:11px 12px;margin-bottom:10px;}
+  .pfBox h4{margin:0 0 7px;font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;}
+  .pfBox ul{margin:0;padding-left:16px;font-size:11px;line-height:1.55;color:var(--text);}
+  .pfBox .ev{display:flex;gap:8px;font-size:10.5px;line-height:1.4;padding:4px 0;border-bottom:1px solid var(--border);}
+  .pfBox .ev:last-child{border-bottom:none;}
+  .pfBox .ev .t{color:var(--muted);flex-shrink:0;width:54px;font-size:9.5px;}
+  .pfActions{display:flex;gap:8px;margin-top:4px;}
+  .pfActions button{flex:1;padding:8px;border-radius:8px;border:1px solid var(--border);background:var(--panel2);color:var(--text);font-weight:600;font-size:11px;cursor:pointer;}
+  .pfActions button.primary{background:var(--good);color:#06281c;border-color:var(--good);}
+
+  .body-row{display:flex;flex:1;min-height:0;}
+  .sidebar{width:252px;flex-shrink:0;background:var(--panel);display:flex;flex-direction:column;overflow:hidden;}
+  .sidebar.left{border-right:1px solid var(--border);}
+  .sidebar.right{border-left:1px solid var(--border);}
+  .sidebarHead{display:flex;align-items:center;gap:7px;padding:13px 14px 11px;font-size:10.5px;font-weight:700;letter-spacing:.05em;color:var(--muted);text-transform:uppercase;border-bottom:1px solid var(--border);flex-shrink:0;}
+  .sidebarHead .dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;}
+  .sidebarBody{flex:1;overflow-y:auto;padding:6px;}
+  .app.sidebars-hidden .sidebar{display:none;}
+  .dashRow,.taskRow{display:flex;align-items:center;gap:9px;padding:8px 6px;border-radius:8px;cursor:pointer;border-bottom:1px solid var(--border);}
+  .dashRow:hover,.taskRow:hover{background:var(--panel2);}
+  .dashRow:last-child,.taskRow:last-child{border-bottom:none;}
+  .dashDot{width:10px;height:10px;border-radius:50%;flex-shrink:0;box-shadow:inset 0 -2px 0 rgba(0,0,0,.2);}
+  .dashInfo,.taskInfo{flex:1;min-width:0;}
+  .dashName{font-size:11.5px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .dashName .dashRoom{font-weight:400;color:var(--muted);}
+  .dashTask{font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px;}
+  .dashStage{font-size:8.5px;font-weight:700;padding:3px 7px;border-radius:999px;background:var(--panel2);color:var(--muted);border:1px solid var(--border);flex-shrink:0;white-space:nowrap;}
+  .dashStage.active{background:var(--good);color:#06281c;border-color:var(--good);}
+  .dashStage.review{background:var(--warn);color:#2b1d00;border-color:var(--warn);}
+  .dashStage.done{background:#2a3344;color:var(--text);}
+  .taskDesc{font-size:11px;color:var(--text);line-height:1.3;}
+  .taskMeta{font-size:9.5px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .taskBadge{font-size:8.5px;font-weight:700;padding:3px 7px;border-radius:999px;flex-shrink:0;white-space:nowrap;background:var(--panel2);color:var(--muted);border:1px solid var(--border);}
+  .taskBadge.in_progress{background:var(--good);color:#06281c;border-color:var(--good);}
+  .taskBadge.done{background:#2a3344;color:var(--text);}
+  .taskRowBtn{flex-shrink:0;width:22px;height:22px;border-radius:6px;border:1px solid var(--border);background:var(--panel2);color:var(--muted);font-size:11px;cursor:pointer;display:flex;align-items:center;justify-content:center;}
+  .taskRowBtn:hover{border-color:#3a455e;color:var(--text);}
+  .taskTime{font-size:9px;color:#5f6b82;margin-top:1px;}
+
+  .sidebar.left #taskQueueList{flex:1 1 0;min-height:110px;}
+  .notifPanel{flex:0 0 42%;min-height:0;display:flex;flex-direction:column;border-top:1px solid var(--border);background:var(--panel);}
+  .notifHead{display:flex;align-items:center;justify-content:space-between;padding:10px 14px 8px;font-size:10.5px;font-weight:700;letter-spacing:.05em;color:var(--muted);text-transform:uppercase;border-bottom:1px solid var(--border);flex-shrink:0;}
+  .notifCount{font-size:9px;font-weight:700;padding:2px 7px;border-radius:999px;background:var(--panel2);border:1px solid var(--border);color:var(--text);letter-spacing:0;}
+  .notifFeed{flex:1;min-height:0;overflow-y:auto;padding:4px 6px;}
+  .notifEmpty{padding:14px 6px;font-size:9.5px;color:var(--muted);text-align:center;}
+  .notifRow{display:flex;align-items:flex-start;gap:7px;padding:6px 4px;border-radius:6px;border-bottom:1px solid var(--border);}
+  .notifRow:last-child{border-bottom:none;}
+  .notifRow.fresh{animation:notifIn .5s ease, notifFlash 2.2s ease;}
+  @keyframes notifIn{from{opacity:0;transform:translateY(-6px);}to{opacity:1;transform:translateY(0);}}
+  @keyframes notifFlash{0%,30%{background:rgba(52,211,153,.18);}100%{background:transparent;}}
+  .notifRow .dashDot{margin-top:3px;}
+  .notifText{font-size:10px;color:var(--text);line-height:1.3;}
+  .notifTime{font-size:8.5px;color:var(--muted);margin-top:1px;}
+
+  .logRow{display:flex;align-items:flex-start;gap:9px;padding:7px 6px;border-bottom:1px solid var(--border);}
+  .logRow:last-child{border-bottom:none;}
+  .logTime{font-size:9.5px;color:var(--muted);flex-shrink:0;width:58px;}
+  .logText{font-size:11px;color:var(--text);line-height:1.35;}
+
+  .reportField{margin-bottom:10px;}
+  .reportField b{display:block;font-size:9.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em;margin-bottom:3px;}
+  .reportField .val{font-size:12px;color:var(--text);}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="title"><img src="data:image/png;base64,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" alt="B One Corp" style="height:22px;width:auto;display:block;border-radius:3px;">&nbsp;<b>B One Corp</b>&nbsp;·&nbsp;Office 3D — Divisi Training (AI Team)</div>
+    <div style="display:flex;align-items:center;">
+      <div class="live"><span class="pulse"></span>LIVE</div>
+      <div class="controls">
+        <button id="btnCreateTask" class="wide" title="Berikan tugas baru — AI agent otomatis berkoordinasi sesuai job desk">➕ Tugas</button>
+        <button id="btnDashboard" class="wide" title="Tampilkan/sembunyikan panel Tugas Diberikan & Aktivitas AI Agent">📋 Koordinasi</button>
+        <button id="btnProfile" class="wide" title="Dashboard profil semua AI agent">👤 Profil</button>
+        <button id="btnActivityLog" class="wide" title="Lihat riwayat lengkap semua aktivitas & notifikasi">🕑 Log</button>
+        <span class="controlsDivider"></span>
+        <button id="rotateLeft" title="Putar 3D ke kiri">⟲</button>
+        <button id="rotateRight" title="Putar 3D ke kanan">⟳</button>
+        <button id="zoomOut" title="Perkecil">−</button>
+        <button id="zoomReset" title="Reset">⤾</button>
+        <button id="zoomIn" title="Perbesar">+</button>
+      </div>
+    </div>
+  </header>
+  <div class="body-row">
+    <aside class="sidebar left" id="taskSidebar">
+      <div class="sidebarHead"><span class="dot" style="background:var(--bad);"></span>Tugas Diberikan</div>
+      <div class="sidebarBody" id="taskQueueList"></div>
+      <div class="notifPanel">
+        <div class="notifHead"><span>🔔 Notifikasi</span><span class="notifCount" id="notifCount">0</span></div>
+        <div id="notifFeed" class="notifFeed"></div>
+      </div>
+    </aside>
+    <div class="viewport" id="viewport">
+      <div id="world"></div>
+      <div class="legend">
+        <b>👋 Selamat datang di Kantor AI B One Corp</b>
+        Klik agent untuk lihat detail tugas yang sedang dikerjakan, pipeline, &amp; dokumen hasil kerjanya — bisa ganti nama dari situ juga.<br>
+        Geser peta untuk jalan-jalan keliling kantor, scroll buat zoom in/out, tombol ⟲⟳ buat putar tampilan 3D.
+        <div class="hint">🏢 Lantai 1 — Lobby, Diskusi, Training, Bermain, Tim Pelaksana, Dev &amp; L&amp;D, Pantry.<br>🪜 Naik tangga (di samping Tim Pelaksana) ke Lantai 2 — Ruang Meeting, Koordinator AI, Manager.<br>➕ Tugas untuk kasih tugas baru — AI agent otomatis berkoordinasi sesuai job desk masing-masing. Panel 📋 Tugas Diberikan (kiri) &amp; ⚡ Aktivitas AI Agent (kanan) selalu live-update.</div>
+      </div>
+    </div>
+    <aside class="sidebar right" id="activitySidebar">
+      <div class="sidebarHead"><span class="dot" style="background:var(--good);"></span>Aktivitas AI Agent</div>
+      <div class="sidebarBody" id="dashboardList"></div>
+    </aside>
+  </div>
+</div>
+
+<div class="modalOverlay" id="agentModalOverlay" style="display:none;">
+  <div class="modalCard">
+    <button class="modalClose" id="agentModalClose" title="Tutup">✕</button>
+    <div class="modalHead">
+      <div class="modalAvatar" id="modalAvatar"></div>
+      <div style="min-width:0;">
+        <div class="modalName" id="modalName">-</div>
+        <div class="modalRole" id="modalRole">-</div>
+      </div>
+      <button class="modalRename" id="modalRename" title="Ganti nama">✏️</button>
+    </div>
+    <div class="modalSection">
+      <b>Status</b>
+      <div id="modalStatus"></div>
+    </div>
+    <div class="modalSection">
+      <b>📋 Tugas Kerja</b>
+      <ul id="modalTasks"></ul>
+    </div>
+    <div class="modalSection">
+      <b>🔄 Pipeline Pengerjaan Tugas</b>
+      <div class="pipeline" id="modalPipeline"></div>
+    </div>
+    <div class="modalSection" style="margin-bottom:0;">
+      <b>📄 Hasil Dokumen Report</b>
+      <div class="reportCard" id="modalReport"></div>
+    </div>
+  </div>
+</div>
+
+<div class="modalOverlay" id="createTaskOverlay" style="display:none;">
+  <div class="modalCard" style="width:320px;">
+    <button class="modalClose" id="createTaskClose" title="Tutup">✕</button>
+    <div style="font-weight:700;font-size:13px;margin-bottom:4px;color:var(--text);">➕ Berikan Tugas Baru</div>
+    <div style="font-size:10px;color:var(--muted);margin-bottom:16px;">Sebagai Training Manager, cukup tulis tugasnya — AI agent akan otomatis berkoordinasi &amp; memilih siapa yang paling sesuai job desk-nya untuk mengerjakan.</div>
+    <div class="modalSection">
+      <b>Penugasan</b>
+      <select id="taskAgentSelect" style="width:100%;padding:7px 8px;border-radius:7px;background:var(--panel2);border:1px solid var(--border);color:var(--text);font-size:11.5px;"></select>
+    </div>
+    <div class="modalSection">
+      <b>Deskripsi Tugas</b>
+      <textarea id="taskDescInput" rows="3" placeholder="Contoh: Review modul training batch Desember" style="width:100%;padding:7px 8px;border-radius:7px;background:var(--panel2);border:1px solid var(--border);color:var(--text);font-size:11.5px;resize:vertical;font-family:inherit;"></textarea>
+    </div>
+    <button id="taskSubmitBtn" style="width:100%;padding:9px;border-radius:8px;border:none;background:var(--good);color:#06281c;font-weight:700;font-size:12px;cursor:pointer;">Kirim Tugas</button>
+  </div>
+</div>
+
+<div class="modalOverlay" id="activityLogOverlay" style="display:none;">
+  <div class="modalCard" style="width:420px;max-width:94vw;">
+    <button class="modalClose" id="activityLogClose" title="Tutup">✕</button>
+    <div style="font-weight:700;font-size:13px;margin-bottom:4px;color:var(--text);">🕑 Log Aktivitas &amp; Notifikasi</div>
+    <div style="font-size:10px;color:var(--muted);margin-bottom:12px;">Riwayat lengkap semua kejadian — tugas diberikan/selesai, agent istirahat/kembali, rename, dll — terbaru di atas.</div>
+    <div id="activityLogList" style="max-height:60vh;overflow-y:auto;"></div>
+  </div>
+</div>
+
+<div class="modalOverlay" id="taskReportOverlay" style="display:none;">
+  <div class="modalCard" style="width:340px;">
+    <button class="modalClose" id="taskReportClose" title="Tutup">✕</button>
+    <div style="font-weight:700;font-size:13px;margin-bottom:12px;color:var(--text);">📄 Detail Report Tugas</div>
+    <div class="reportField"><b>Deskripsi Tugas</b><div class="val" id="trDesc">-</div></div>
+    <div class="reportField"><b>Dikerjakan Oleh</b><div class="val" id="trAgent">-</div></div>
+    <div class="reportField"><b>Status</b><div class="val" id="trStatus">-</div></div>
+    <div class="reportField"><b>Waktu Diberikan</b><div class="val" id="trGiven">-</div></div>
+    <div class="reportField"><b>Waktu Selesai</b><div class="val" id="trDone">-</div></div>
+    <div class="modalSection" style="margin-bottom:10px;">
+      <b>📄 Ringkasan Hasil</b>
+      <div class="reportCard" id="trSummary"></div>
+    </div>
+    <div class="modalSection" style="margin-bottom:0;">
+      <b>📁 Dokumen Hasil Kerja</b>
+      <div id="trDocsList" style="margin-top:6px;"></div>
+    </div>
+  </div>
+</div>
+
+<div class="modalOverlay" id="docViewerOverlay" style="display:none;">
+  <div class="modalCard" style="width:440px;max-width:95vw;">
+    <button class="modalClose" id="docViewerClose" title="Tutup">✕</button>
+    <div style="display:flex;align-items:center;gap:8px;">
+      <div style="font-size:20px;flex-shrink:0;">📄</div>
+      <div style="min-width:0;">
+        <div id="dvTitle" style="font-weight:700;font-size:13px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">-</div>
+        <div id="dvMeta" style="font-size:9.5px;color:var(--muted);">-</div>
+      </div>
+    </div>
+    <div id="dvBody" style="margin-top:12px;background:var(--panel2);border:1px solid var(--border);border-radius:8px;padding:12px;max-height:34vh;overflow-y:auto;font-size:11.5px;line-height:1.6;color:var(--text);"></div>
+    <div class="modalSection" style="margin-top:14px;margin-bottom:10px;">
+      <b>Status Review</b>
+      <div id="dvReviewStatus" style="margin-top:4px;"></div>
+    </div>
+    <div class="modalSection" style="margin-bottom:0;">
+      <b>Catatan Review (sebagai Training Manager)</b>
+      <textarea id="dvComment" rows="2" placeholder="Opsional: tulis catatan review..." style="width:100%;padding:7px 8px;border-radius:7px;background:var(--panel2);border:1px solid var(--border);color:var(--text);font-size:11.5px;resize:vertical;font-family:inherit;margin-top:4px;"></textarea>
+      <div style="display:flex;gap:8px;margin-top:8px;">
+        <button id="dvApproveBtn" style="flex:1;padding:8px;border-radius:7px;border:none;background:var(--good);color:#06281c;font-weight:700;font-size:11.5px;cursor:pointer;">✅ Approve</button>
+        <button id="dvRevisionBtn" style="flex:1;padding:8px;border-radius:7px;border:1px solid var(--warn);background:transparent;color:var(--warn);font-weight:700;font-size:11.5px;cursor:pointer;">🔁 Minta Revisi</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modalOverlay" id="profileOverlay" style="display:none;">
+  <div class="modalCard" style="width:880px;max-width:96vw;max-height:90vh;">
+    <button class="modalClose" id="profileClose" title="Tutup">✕</button>
+    <div style="font-weight:700;font-size:14px;margin-bottom:3px;color:var(--text);">👤 Dashboard Profil AI Agent</div>
+    <div style="font-size:10px;color:var(--muted);margin-bottom:14px;">Profil, job desk, keahlian, dan performa seluruh AI agent Divisi Training — live-update dari aktivitas tim.</div>
+    <div id="profileBody"></div>
+  </div>
+</div>
+
+<script>
+/* ============ ISOMETRIC ENGINE ============ */
+const TW = 58, TH = 29, originX = 560, originY = 160;
+const FLOOR2_BASE = 165; // elevation offset for the 2nd floor
+const LOGO_B64 = "iVBORw0KGgoAAAANSUhEUgAAAQQAAABECAYAAABnJ0vSAABDW0lEQVR42u19eXxdVdX2s9Y+595MnZupSXObNEB7S5mCgGNaEQQKDq8mTq+KE84jMimaRgWZFBHlFRx5HdDGAWVQkdc2KihDGdu0QEiaNGkzdMx47z1nr/X9cc69uUmT0hH9NPv3OxZz7zl37332fvYanrUW4SBbA8Cr0QBCoyhAPe4F703BftDzoudX4zd9ChABClXC6nUGy1Yo6slO+cC6NQZ1dUATgKb9fK+hgYEVDKwQNJIcZLcJgJbH4u9RxalENAhoLohGfMh3erZs6kh/B9Ntuv0HNzqYLyvqDKHJAsDWyKrzHKXP58C8bED9YfLzKirQtCsDCNnt489GUZBaDCvHgygO6CKoFoN0LpQKAGUQKYAkCLugtAvQTpB5BqIbkOs+i8YlO8YDxFoHq1fY8L79NQYgC2LxzxCpT/7gd7u6ukYBoGzR0tMh9G6f7HW9Hc90ZIY53abbNCC8EBgEG709+tpFOda9LkKmTqFIwKoFdhnPPa4cd+5sQAM3olFx8ROFcN3XAnIOFC8FaSUiBQAbQBVQC6iEV7onFHxOHFxQwEsA1tsN0BMA/R+s/3tcf+JjmY6tUYONqxWNjTIVGJQujL+CCK/e1tnypbJY/AqoziNwX1fnxuvKq45bLr5567bOls+nvz+9LKbbf2pzDlRNAKCd7qp3RIRvyiEzby9SAkBdsLHQDLDcfdECg9vgwdGrMaPwfUgMANYDbApIDFggPNFJCToJIBEpVJH5HtTAOHPg5KwEOyuRHPwKLn/6YRD/DLA/Rz31ZoChHjJ23xjgGdIz1Jo7ATAU5SWFeZ/q2TH62bKK+Ju72lp+WVYRf0tFxZLSzs7N26dVh+n2n9z4QKSIxvSpqfqVKMy8PUh5NHaMT3EXu0gNWySHE/AD8ACRAcEBwQHIgIj3uQAz7ntEBOsrUsMWo3t9qABO9DRE8r4B5afxuY034OL1scBOQYq6NWa8YAMokWsMDQX/SU7PjsSVUJRb1kcAMAhDvo8Z08thuk0DwkHZEDCYgigB5oW/rIrgew4IvK96ogpVhaqMXZBAn5hwQhNRABShRJMaEYwO+CAUws2/GNHcx/G5lgZ8ZEMBmuot1qgBlIA6Cju+01NdnH6uqP0tCNE8Tu4BIFCd783mbdPLYbpNA8LBGRyYDtIQmcGSYMP7waUKMgTjEtwcRiSX4eYyHJfBDoXgYaHwQ2PDRIBgEBxYXzG6x4fIHETyVmM2P4JLnjh/TFqoC75vzb1M8oaKiuVzlOQH2zs3P6bQbycSEWdBLP4egJ7pb2kZCgFsWl2YbtOAcFSaqgDwARAiuYzcmQ5yZzhwIgSVUVi/H37ieXiJjfBGN8OmtsH6AwCASL5B7iwHkQITgIRa6ARwICIQOVBfMbLHB/ESRPPuwuUbv4l3/zAHTfUWNbe63d1Pdynopxb2KwSeXV5+3HIiFjL8ASiVdXe2/CCcCzu9JKYbpo2KRwMMoHBzGCo58EYUXuJpeKkHAX0E6m8GRbqQ9AYwaodx26keAOAjGwqQ6+cBWgQMLwbhFCjOAPFLEJ0xBwCQHAZUbKCGEKWRAQQHXkJApMid/XGUnX4aPvXw2/GN09pQ1xDZ1tT4YGEs3hYVnK+OOUlVPVZ9sHtry1+ml8F0m25HGxAIUaQSzyI1ejtA9+DaE558wXtuOX4IwBCAPgAbAPwWANCwoQTJ0ZUgfSuIzkHOrAiSQ4BYCyIzTpUAgJHdPqIFpyN3xt9w6WNvxnWnPIi6NZH+pvoeAN+bjLQ0vRSm23Q7MHsABRZA0FbnvKdzyFk2Cl8IxAqoCyIPust47rEBDwHcCAgueewY9D25Fbe/J5F+UG3DWqeopZ/jGzdiGYDCQkh/c0tmM25EnBbUbKc5o6W0cdky3D2nSteX1thxzMQrNsRB9CEo3oNIbgFGByVkSYxXf1Qs3FwD1WH4w2/Cdaf+ERfd6uK2D4bPqgPQpJjmHUy36Xb0AGEfpmLDWufWu5+lY9f/TFei2T94zaOBb6vZbm6rqcH60ovGwOHKjcfA1y/CuP8NFcBPWBCbCTYMC+MaMCeRHD0fN5xyPxrWOmhc6U+/+uk23Q4GEBoaOGT/HRogNCivbVzNK9GY2XztqM1x3VlLATlJIUugVK6EQkAZIIViWAndRtEGxZPGpp4qxZ/6sqnT9XV1aIoXUmZTX77xPDDdDDenCqMD41UIABAROBEG8RC8kZW4vuZR1K0xaKq3/2QquB5FQzEDtRP+3JyWhvQ/dJ0zUEvTc3IoC1iVsmIEDhoQmlDH9WHMAwDqMue/mpjqVPUsIlTlw8lwhCXrXaTJBgCQhCAJ2U2q/wDhN6Ne6rfVITgo6szqhjXauAyEerL4+F8KkT/3VkTz3xiwIdWMG5qqhZtjYP1uJL3TcePJ3VmA90+c+1oDNNsjsCApdJn6B2g3sv8hmyB9ONgDAFGa9jJNCghKACku31CN6LK2tIh+IIBQhjt3AbWG0Ow3APx+9/x3OMAnDPjUKBijsEhBoFAbcJcBzaI9h11KU5bZAXMuDAwIw/D7CPoTMXRTWeLuzrQ6QWtWUyaa8rKNVyOacwWSwxYqHBKa0qDgI2eGg8TgX9F+4krUAZNQnQ+rFRbGC1xXosxDKiKTgi3zbE0mkervbxmaGHNxGBJB5t7S0mOXqO8tI6KFIM1VYQ9EPWDZHI3aDR0dHYmszWL/vSWCYHzFxVVFqlhuQItFdS4CeXQPKbd5mnp6x47O7Vlzqf/JEsP4RdugjEYSXPzE6TD4HK476Q1oaCA0BqHO+wME18tbsgBN/QCw1axa4TJdkwPndA+CkeD7olCm/dGd95WpNYh+AlywKYCDYdjdonrd3f72r30Q6z1FnSFdI2hqYtTXW1z6xGeRM+N6JEd8wJox12QICnlzHAzvvArXn3JlEP9A9gidRLaksOr7xPxfouJP5cEJ7SsJEDqg+AOYb+npae0/RFAINnUsllM84ryfCRcq9CQiNkQTJ1IB1ecV1OTZ1M07d27d9m8KChmvUcn8Ra8C88cAvIaI5hDRRK4sVGUAhHUk8u3t/Vvu+0/3PPG4iWxpIjQow+HvA5gHQNGyjA6EwbgXyUQDwN3uqusjzGsd8Ol7kbIhGDAAZzIw0PR7Ca8JzyUCGQIZD6q74fkCnTODnK++zi39S6u76nhCk11LKwzq6wQN6uC6k25AcvAK5OQ70AmbnchgdK+Fm3sFLn/idNSTnRD7gMPkYc0k0GwCzQ//nU3AuAvAHIBKCXwGs1kNkfWFhVUvD8GADxqE5lW+pCThPGQM3wxCDQAjYlPWSiJziU2pqoJoMTNfHjGRx0uLKt8RgoH5dwOD6urqaHFR1bfJmGZmrgMwR1V8a21ybF5sUtX6AGYy+HVg548lRZU/LC4uzkdW/O1/LiCsUUZTvcXo0x/ArAXLQNh5YG+AoNBkfjRR/AF31R9mI/LZJESG4dtwM/MEvpIo4AdqA+CAyA2v0LKY+TwbIAJwgOOHwBCFOaMA/EB7ZNUbV6LZX4sVBo1kcdGjLq496RqMDt6M3FkOVP1x3VUBjGGI3oKGtQ7idXqk3j0R+SGueWP4RpNcqqrWF/E9IlpoCPcWFi6uDhciHygYFBVVngXD6wh0gojvh5IJmE3EGM5JX8wmAoBUxRfxfRCKiMxPigurLjtMUKB/MTCg0tLSvKG9crdh8xFVFRHrA+oTscNsopl5YRMlYgdQK2p9VbHMzoUk+X+aNSs2+19wfC8iIDQ0MOogaNg8H4wvITWsAJkDeAMUGAUpV63z53w4Z+1AygfANOH+YIOr5MDhOXCdmXANg+BDhz3oLg+yV6A2L/x8BlzDwQvxJwOGAXhWoDML1Px6i3ve+1ai2VfUGtxW46NhrYPcX38KiYG1yJnhBJTnLCkhOWKRO/sUJOZeiEYSrBFzJBdl+lLVJKA9UO0ddwEULEZyVcVj5pkGctUBnkwMQMrmVx3DoF8RIU9VLEDMZJwAbewDVuQWEblGRL6tKusApIiMAxCrqoiKb5ivKZ6/qH4SUCCg1hm7MiDFE/6/jn33oKSb9D0ma7wUqlnmEDciAxD1c37IxrxGxE+Fy8VhMo6obFWVJhF7vYi9TsTeoaJtRMYA5ABgEd9jY16aE+WfHwC1f7L+hsbdWucAxjDVHKd/12TN0f7umWz+zSG8kywETOvSlz1xLaIzLoX4gDf6e1x70nlpF91kNoSx3hMMCElY4UkkAgCYAZcFilG1m0F6P4H/5kGeYc/pA+yoAzIasXNhuUIJLwHhTAJeOQNuZAg+fIidBGTEgJALh/fCv7DKu+f2tah1VjasC9Ksff7phRB+AsBsWB9h1GUQY+FECTbZDYnGcd2SoTBBix6eDaHy58zmLVZsktlERe19orlv8v2EcZwcK2JJxOMcQ4uV9ftEdKIG8R4MxYiFre7v7+h5AR2WAWhJYeWfmc0KUesDxETMqvIwWD/W09P+yMSbSkqOWQprrybmNwQAEvC9BbqbmJf29LTueAF36GT2hon9PBCbxIHaLQ7GpmIA2OLixW8xRD8XsV64yQHAA/Ryq7nfnWDIRXl5ea5NRd8J6NdBlK+qCqjP7Lgi9kM9fW23hpveP8QxHKyNJn2YyBH2tNgDpy43NDDqyeKKvxdDzEVIDgsieQeFLEHcsk4GBjYKY5wALP6oot/ca/PuPx5NqUkflMIOAM8CuB/AV7dFzls6pP77CPjALERm7kXKApSJuCQQ+1AdhS8F4O+3m/M6K+29a9c01pv6hrUOGpdvxcWPXYqC2d/D6IDNgDYRw09a5M4uR3LvO0EUqA+N8I+sDEvexEUYtsdKC6s+BsJf05uKmPNJsQxAz34CrULgWXwOMa2QUDIgIhbV9aKDZ/b39A+FJ3nWu2iWnp7nNgF4Y3Fh1Y+Z+b9VxSpEDZt51sonAVwJ1LjAeq+09Nj55PsXCCDMzGL953t2bPnL/PlVxziMtwF4OVTLlIgJ2A3gMbD+bwhEU23k9Ilp581buCDiRN4E1VcJECNFFIQBAM9AcW9Pf9vvwk14IIuZAEgc8chOSTQqQ9PptohIBfLm3t72u7JOTkpzEMJUercVz1v8HBn9fUbKEBFVXF0+s7ypa6Br9wTgMwDs3LnVMyNGX6+EMwl6DBQFICQAbIFqs6/2N6H3giYALQHQsrnV5eriLBG1zGTEtxt6drY/AkCLi2OLSLiGmBdAsXV73/N3AsC8eQsXRB33tSIizA4L4SHPS+5xjfs+BV5GQGnoEOwmwgO+0Jr+/tbnD8ZI6gSJSxsFkvse5MyYjcSeJIiihxs5qYA/E66TVLslxfbiBal7f53+bC1qnRUoUiCuQGNWRxsIaKF16KMVWCGUatwE4LM90VW3jFr/2pkUefMgPBWocug9YBD5UHUAE2H+Wbs97+QfId6njeuU1qwxqD/5B7jsyfcimv8ypEayRWOCn1SIfhy3PvpdfLDGP9LWZYVylliZXtgcj8fR3z/8PAt7RBTJRIRCCg7suXIRw2iQWopIVT2Fvre/v38ovamBZpkETAQ8/CGVvFpiLleFqKgC+u7y8vKrurrWJwHA2uQxLkd+wBAwG4jYO4rnV1YT093MnKeqAKXTXRGI8DJV/WhJUdXqnr62L02ykTOborSw8golvoSI5igIwf7N2GBeAeB9JUVVjwnsR/v6Ov5xAKDAAOzuwpEVzM5xqiKAKpMxVuWW3r72u4B4BGjxguc0TwCT6kjvzta1xYVVX3Mc53MqAlEBMe3xct1qDODhLHdkaLuperuBXkVMi9K0nUwiMNBpYNQ7Ql8qKVx8TU//8zdkG4/S/fUJJzvMP4BasDEQla8WFsY3OZz4H1V6EzHlMjN86z8G4M5gftwTic0PMnF94rc67MxiNoU6Lo0InUREqxyyny8pqroufCcH5FJlNK6waFgTgeK98BOKg3AL7sdd6M+G64zA3jvg+6ctSN37a0UDK+qMArQSzT6hyRIahQLiQ3g1CqHJBp83SnBPrVOSvKet1L+7bkTtJyJgdcCQrDBoBnES4hfAKVEH/9OIRgFaKIhXIAX080HuxizOAxHDG1VE85fgOedMgBRr9IiGgxORF272ZPivDyDV0tKSYuZTmTky5l1QArT3BU5CO3du9UwAr5RgLErErND/6+trfypYsOu9Ke63QK3p7e0dhuptREQIM9Qwc7lNuKemT3Zm44laX1Q833q+gs5m5u8Dmmetn1QVq6pWVFKqYkWsr6rKbBpLiqo+OMEmEXIC6rikqGoNGedqQOdYa1Oq1ku/RVXAWpsSsT4Rn8Jw/lwyf1Ft+Kz9vJfgxFfi84kQJuskIyopUf56cG+LP8VGUKDVA8C+uN+2vn+nqP0MCdX09JYf19vb/nBGCE6rJYWVqx3mn4KwSMT6aW+Fqoqq+FZsUsR6BJrHhq8vLqz6yQTyU8hH0VQ4b6PWWl9Vcw1Gf0vk/DegUREZsVYS0DHjPjPCe8QT8X0iriaiQmv9VJBjKDBXi9iUiO8rkM9sGouLKn90oF4sByBF4vGXIZJ3DFIjcrg5EtJgMKj+T8v9u98JQNei1qEsCvOBi9yNAkAUDQy0EPlNN3ea87dGmdYQyITHaqg+wNkLz59D7hs6zPkXkG26S+vrDQXcinW49Im1iBasRGo4XKyqIPJAxoDxLgB/QFPTkeV3iBYWFS1+qaoaICB4GbWOEi0noS8ExyOUiIyqbjMm9dR+dEgGYF3XLmHw/EDfDalXgntC4xJNOAExCVWXCOZeEf1SYDhWn4hJGKcB+OsYOY2dtNGQiOYpVIiIiTgamD0IhtiIptntEBERBb66YMGSX27btnlXNkGouPDRG5mdusDYR04IhhCVrRDao6RzmE15AFHWI+JcZf55aemxy7dvf3bn1NJbsw2lsVM0FFqImETs0wcoLgsA7Nz5zDYAbxz78/P72igKqy40xjQEngswQIaZnSD/j4KImYkcUQn+Ir5njPOOkqLK7p6+9suyDYQBxZ8cIiVVMQA+TMRRa70UM0eYKY/IwLcyfzxpkJ2AmxMYhwEws4mIyh5AhqEoYjYRVVEAKuJ7hp13lxRVPt3T1/61F5K4QiMb/gtORAGSw3G0CNTOgusMqHd3uX/3OwPBsoEPJahpIjAQmqziIrfC3n3nCPwLozDMocEye8J8qBLJVzegLgI0CbAuGKPhb4Y8pyDRChmCmxuFG3VAeCUuetQN4huUjoBkwKoCEL3UEB50mP7qMB5wGA+QMc2GzbdAVKzBKU8AVKAN27dvH8kS7SYHGauLwv+04aIAmDcG9zTrC74iQF3Pa1fV3VmkLVLQ4v3AvARj0mdU7TsFOIEENaL2ysBohxAVRAzzHOulXhfyASKBsa/yNGb+VLCRyITPehYqZ4NGlvb0t50IGlliVd5O0GGAHFFJMZsS9f1PB2OrNVPxDuLxeARK5Wn6VXhCbJhAXz5A+ne29X7MRlFSUl1IhK+LSObQJCJSlR8I8GolLIfoK0Tt9WPUcHJDiefS0vmLTwFg4/G4mWLNRBVqg82sT4jINdb6F4Nw8xSHdBg2RHtV9N3EfKxo7hKBWaqq1wcSIBQgR8RagFbPm7dwwQtJXA7qNkQAeya8JAVBRoemQytUcmF4WL123x96p4b5msNT/ggdu7d5ihqXvN//rN0996S5iF6yGynLGe8DmRH4dha5yyQy8jpK4ZdrG9dhJZSQ2PpHuDt7UFBYAi8BpEaG4Ccfhk3+EVbvQ+ldNhQ49IjmjAos+lkuOqhokOw1FPmNiny/r7/9e1NYtNOiMYBmEPNcCvPPpAFBoTsPJmCqc2/nYElR5W4imiuhVknA3KlAhAI7xXardkXoBckYR4uKKnsNme9mxqlQEFYA+GHmvQk+Q0xQiAJkVHVAyT+np7ezPf2d3t7eYQB3FBdWVRjma6xYaGDg+O9YLPbljo7mxFSn/dDQUD7gFGhGjQdI0ZM9bwcYbGb3/W6tAZp9tf6FxjhzQlAjIjYitrG3v331hBseKCms2khMPwpO8MBSYlk+BeBdqVRqqgPHEpERkSt6+9uuncR7s+97ITIq9gM9/e3Zou0QgEuLixcnDfGVgeFZldkUOOq+E8C1gcG5WSaXEGJeHETHwk/um1PgoP0bRL7ShyrRvGcdas2RBIOxtt5X1Jlhr+DKveq15MFhnSApCKCk+AgArECjoK6JcWPFKEDfgZf4JZKjb4NDcVyz/Ex8dfl1uOHkJ8JApyNMVyUiMk54uel/Q6IQh2QhIUJdyfyqq0Mw4BdAGGeiFEfEB0s/FsUYizPEBDOldMBEAL4TgEF1dMxPDqevr/17qraVgihTDU2EVQDQ2tqanDfvuBkKvFrC3crMBMUve3s720tLa/ICI2itA1RHq6uroyz2t6LiE5EbiOFU4Q27S/dHFPL9PM64lMfm6Qh5jMKNQ/w61TEVT0Q6evvbv5JJJJyZkxq3p7/tdlX9GxEzMgF8emZpaWlea2vrJB429TkAmJ/09rddM55vMNl7USEiI2qf6+lv/2XW76eD3IzrJq8WlZ40n0gDoD533JgmlRAcOgNOjoPUiBwqICjUzoRrBtS7O2bvvS+s8OQfJTqarkUfrURzqkNXXeEQ/RbjiEvEw/BhgFdsjaw6hlL3PKdNGwNX5XUnNeLIlYd7obo2UJWdUDyVdbKlF3QURMuJqEADY8BMdswVRUWVbX197d/bv55Hw1mwpUREIMk7mM6Vl5dHvZTmIeMnAAAdmQrUVAGBPhh8tdXPsnGEi43+wUTVgeSjIMXM9JijZKuVqDD0iDgiAoVeUFJY1ab+bi0pVAC7gqNtLwA2nLW4fSJyLPxjADw+lUvT8zhpgFR2Ig4imnGIPnuZ4CKUwsLCAlI9NqONEIFI1oYAPkGqKwhJafgdM14RCHAKApWq5i8C0DJZzQKFQsncMha+Pk7NNhNiMISJQIpHszwHkhXZabq6ukZLiqr+wkT1EmpSBFSXl5fnhu7WSaUtB4LTgxILhy4qE4hSEFXoNfoi0D0DVmIDw+LuDnr0iQJyThqBb0M0JAkMm+5uSZ0L4LnQjuADSqhrYsQLCVgngVRw5KUYVRVmBkAP9vS1vW6y7xQXV1RCnduJ6JWq4qmKYWB1cXHxHb29vSP7vrDAPkCg7aFkHG4OMrCoAPDoAZB5CIBaGymEaqGmK+UQQErdU9qZVGGEd++7gEIjJqFn/FtXzqhHpMVEHChKGd2bCwkonOrQDyU+AVQIsMqYPYX4rwDQ398yXFxYuZOIitPBMVCqyp63A2x2PF+hWQHYiJ012zcyI3v4qgjrgU7sU3No/dMtgVAUvCciYoU/f6o5FpGUcaj7gElJBCho+7j3MP69EIC29CoK3ZKzUil3JoDR/RgVaSnEH++SOwTbQULtUzH/938P+tr0IkTQrePA2Kj/64bS90T6HAErgr8UacZ21lRv0bjSfzFyISg0Lcq5Y8gPBuD09na2K+EjqmoBckIrdRnZ3JopYhqCmhLkPasqXuiqlPBUfEVoeDsQrghZSyczm+iYYRIQZIxwkyrXRL6d0k6hOjq1OVLcifelQWiqi4g5vCJEbBjML3CqK4Bn0yH1oYBWU15enjtm8Nz/9qpBjVtcXHlacfEJ+aEtwU8DhOZkjL/ZyqAeiPdiwvm7n36Q0MEeyrRf8FDVfT9XFdr/AiHEIDY0xRySfCBRMIhwLwEyhTX4KLQVgRuP7b2D8MeFGyuUk8G7XP4oatwXB6Cm3EsyyWUBcH4KW1V1T5hkyhJIhblsCn1ZAFBfX+cWKDaHi4cC5MebYrFYTnii7Wfz1ATcBci7KOP9h1G1KSL74GGOc/IFRtgTfsyAWiKCqH4dKmf7gnOtytkTL4GcqaLnquBcsfYcq/bObBfjZDwEKK0lysSQWCIu9ZORc4O+1TgvkDBGtxXtWmHIPAQd2lhSVPXz0qLFH5g/v6IUAIaH/cHAWJcdSa8Lpjb+goRoYeDDCVyDqgoRu/uIriygKFgnEw2hzenzryz9ZgKnAw0xzxrEfidDdXYQeEiHCAjKHhQk9LfxpzGOcmhbcML3pHa0FTrF7TlkjknAhjEWRF5wSpSV5MwrQQJbNSgy82JnSAqNQ90GKMua324DtCYHHSo0hJlIMw4DZTI59eMCizcIvySi5SERxRo2CxMj+DyALwS/18wTdGEG4gZYnyqZv+hVBH69qEig7LGqyF96+zq21KDGXT81sengvdAAHPWfT4k7SoTctGUckPztfe1/OjLAExjIyJHfiuh1ALkZIZnw5Vgsdm9Hx/pEyOC04+0DNWkilxHgq6yqTBQDKEZEb3HFrQGwfe/ejr05hZVbiGiepsVvohVZm9GMSSL9DMAnxXmaJROpyg7fmi1Hgg0bmA8UpHrKREp01kHCAF6uYz+lUN3S2/fU8ITv0kQJITqxMNLBJDBhEA/Ds2SkNfhr/EVLLLEGdeZUrPeI6NlIcDBqWiW2UDjgXN9GCjMla/Giw0EqED1bk8G/6as1CcAY0quJ2E0z4YKX7G+ZWuRsFgDki/9dERkM9VMSFcvMVxYXVn4sFHX9LEAI3WktqZJ5VaeC+RdjFnkN15fcAACj8dEjbf/hrTu3bgPhESJWgEhElIguLJ2/uGZS20ph5erS4uqekqKqXxQVVb6/tDS2JKAe7xd4TE/Plg4AdzAzB3w9VSaOJ0fNmjlzqmaFG1/GG+HWe6WlpXklRVU/ZTI1wV3iARBr/d9s3/H8Y/F4PBLqIPeFvn1SVWHiY0sKKz8czrUde2ZLqmR+1bnMdGZAowZxIM39ddeu1oF4PO4egYVlVFWIeVlRUeVrxqjvmc3tlxQueieTqQ5UUhAFIuX9YwfL5BKsc+iSwRiiWGCII7IbKWB8bMLRbYXoS6uM/UwEGschUHFhWMSfFfz/FnpxJQMFlJYWFVV+jpFmKioJSBmYAdDZRHxyyCgLOS7akT87shE7pjxFBIDZsaNze1FR1RcdNjeGzD83pA7fXFxUtQpCPzRqn7QO73Y8joiRRQK8EYQPE1FuGNVnmR3XWv83vf1b/gjAtLS02KORkYuBbxDwqtDToEQUVda7SwqrLicHa4kiwyJ+sVp5LzNdHNQF5nqHqN76/o7ymQPHdQ1g937UEwVAju9c6Tv29UQ8O9zcQsQXRF1ZX1JU+W0Wsy6FVA8RKREXsdLLxeJjTBwPN296syWN4nIA1NJSKAAQJfP9lNjPjrnxREB0U0lR1XwW/Tki0Z3Wjs4g4fNAuCa012rGosHyTRyV/AV0e1FR5YV9fXPXAeu98vLyXD/lvomIvpUGJIAgIl4E5kfBXUMEACUli89hxaetih9Eh+qQsz9V4EASYoSjtjKU889LWEqBUUvH08vUgGCh+S96dwImHhh0LDFfNVkEWFjnNnxh6hGZKMje1NramgzFfn8/lnDT19f2jZLCyjPYOG8R8b1gIYsy8TkwOEeULSmGfCMuM+UZEEQFIVnGMhtXxW4ybvQDWezIIw2aFoDZ3tf2m+LCyjuNcd4g4qdU4RJRCYh+JL6MAqlRIswxzBRQoWFVNWUM5xLhq10DXbtegHIrAEzXrue6i4ur3knA3SHC+qqiRLSYwF8XFjgwQ+EencHMCLyCGfKYIWJYX97fs7P92eA3m30AprPvubaSokVfYXa/lAZhAA4RNwrLF9VL7QU4n9hENaQuh6HUESv+j3v7OtYdYdBlVVUiWmBA95UU7WqFVu3ykihm5ljoVVBAvbAPN24NqNwGKEhHkCwics7mtIVSxefJDzcFYCYBC9qHZhWuIsMFCf5n4YEq5UxEKw3VBgAjLyIUWEBDkV19gXjjUpllXSKSSk8fsxMVa+/a3rfwW6EP2h6Afs49/e3vsGL/l9m4FHBIVMQmRW3ohcCsIIGKWis2GWRyAgfx/vJw0jdnbdu2eee+KgppMI6xa7z0tQ8ASva4QeRPWCLsWfNuEfs3ZicSBj54ItYjQi5RwJK0YlPhc4wxJtda+W5PX/vXDzAM2gIwvb1t96jImwEdZDZO2qUXPBsCUAFAMwCIFZsK3wMxsQEooaLv7tvZ9rMJvxmoJX1bvmzFvz0cAwHqSfBcQ4S5RBQVsSkN5hnMTkSsXccm8aGJLuFQhBybXzokIhWFyW48Iq4mptOYKBakhhMfgAR98NfOmGmuzLJ1pE3KCRGbVJUhEZsEsIMxqQFBAWhuoKjXSQMaOHB76iAH7gjNzoUAIN/3ZNZYCPOL0/pDAyaRzpd9JEkiHwJi3vsi2jZmMTsOM+cwG8ewcbNTmY2/TCRchLtF7DU9/W1vykrJ/kJ9zejBvX1t77ZW3qvQNiY2xpgoE7uBvkshS4QMs4kyGxfAblV7VbTP1u7a9Vz3ZNwFEXKDcRg3uBzHit2P7qv54bjzmB1HVedNjJ/Ytat1wImkzhax3wZgjQmenU58SkTEbCLhJh6w1l7e29920UEmSrEATE9/+6/U888QkbuIiIxxIswmEoBmZk44SDUX/F2g97P4L+vpf/5/JwGgtK7NvX3tF4rYLwI0Es5PJDMGEJg5YoJxqRV7SzTPnhvGqIx7ryQUCec4ymwcIi4QsXwIEhib4L0ipLEjTBfnELERa3+qPHJBIHmOr0FBpHnGOFFmLjDGRIlQ4gBIgWjMsKhKEAtAi9GgDoj8FWgwjYBAdbsJ7SpZKdQkH44z7FMVgNYXUVenejRZRZ3p1OFjPVKEWZ2hgbpAPjRhje6AhxfDvQhV+bEV+4SIyhQqV1rvU4EOMuE5q/bvWfEBB2OBTov43Nvf9sPi4uI1FgXnk+AcApYrtFhVc4jIU6WdBHnGCq31rLkzBILJshIpAEQi3GmT/lWSkQp8ilKGuKTjXb/NENAfg9BlCWti7BPGrQAoZMh9rKio8jaIvA3AKxSogGoeoKMEahfF/WD5397ASHgomagDUNjV2QLgdSUllS+B6utV6aWAxlQ1YFEqDSrpVlJ6iFR/29Pf9sALZBjKWPN7+tq+XFi4+A6IvIOAVwsQg2o+CAkIugB9AEo/693R9tgk7zU8xGSzCK4aWyvq58/gPQcYk6Lh/yaU9W0ichaAVwEoVlWjwA4CHiOxP+4J7EMT+hC8NyJ+yIq9KnhvZJRolHDZk71gUwTx00WXFOwQxO6Fr8fiayf1rYnXRepbmlId5twvz+Holbvh+RT6/RXw58B19orXuNDes1pR69BhRjceaIk3QqN0RM9ZzGJaAEQkLCoBqERhOKm2fcDPX3I8mlL7lJjDv1xBkcOJpdhnEZeXl+cOD0cijpNjJ8naZP5JFYtoYjaoWCyWMzBgovn5qVQIGDhCdSN4X1Wo1pk7tzsPACorZ42uXz/OxXow6cvMQYzhSMxzOqnuawzxn0LPgVHVlHGjC9JqX2FhvMDaFO/a1TqUNY6DqjXhAOgEO0WwvoZxYgTxFcadBU0tAtC3EfHQ/or1fsgLzUqCwykILOsqtWg8AP0XR4qpCEBgzdkzyY3sGQ9SGgEjCbshAIMAPF6cjV17EBJSppTY4c6ZzdpsACDhwhzdt2/N9sDSkk0kmO23wtTElG2YImpTx8JvaxlotmHhmMTu3eOqWR2JOZHxfWsWoNnftQsDALBr17jP9CCrWWWPQQ5xDJPN8cEepCqSKACwF4BMAP4DqVo14b0FxKTNYHPquFgGJQs3z4F4pwB4uGnZMqAFUOM+POR7IwacZ8PEUQTiEVjJAZ+y3Tm3ptT//fowuMkefaZiM5Tk3T4ENA6kSIOScNQ8DjzSwUwtKxRrIIcTvzH1QmkG/nmsSDuFR0gPsm96kItT9hdB9wLfp8P43cP5rUPp95EcwxEZK7ORrChZmiQu46DeG4P5oSlM94BSLQC0oM4qGjg2+rttAD2YB5OpqJR+cA4cTgKXEKDr0vyAo7by6wyhUbaY88/Mh3v6EHzJThtPgBmEZ5X4D9k0ZzQ2ChpX+mgiCyJF3RqDhrVBotl/v6b/n5QlezH7qUfp9/5V5vqw++EA/kPwEhPy8quBnwCgK9CwoQCNNLQeF6UZdXcY0GsmOK2dAXiSR86btzjnvWyRf++DR0tKUIDWoY8UDbyVH72GxsqjZUKxC+DyEPyHKry7WhQgqltGaAJw2ZOfRs6MY+AN/xZuwUNorNxz5HXkOgaa9slSFOYVpAmfIcj72LQ/PTN8JhDeaw+lrNnh6d7jdFEcoK49le56OPUT/9VKz002v0e7j1mb/ohLuGBE9z4NsW1wokG9gnQkhJ8SRApKMOKvAJQubnibAoDnJX+1F6neKMw4C7BCwSB2QLd1oi4XiGvDYeZnnKytR42zEs1+h/PI52bBPXV4LOw5M1sOiBj6nQAoGgya6gQNGyJQ+TSc3A+D3D8gObgJl2/4BT638b24+InKIyQlKAIQzL50bAPt85kN/6b7X3BNNuteHOWS8zLFZpdJYu9fMF3bQfz9YMKT/5Wkmxezj2GdIoSFYNQ90j/goHFlApc9+We4OdXwkllJVklAzCC8F6C7m1vW6FrUOotx/94uPf9bBeR8eRdSltIx7kFiEjuHIssGnJHvkd/4DkWdAZq48QgFFSlqXMJ6b4s5b1UumS8NwrPZBWPSodi7NdWq/nCTArSiYQXQSEDyiVcjkr8Qg70pAA6MWwInpx5utB7+znZg2RIAqUz160M4KRYuPG6BdZwaFjEKZkASUZP3QFvb+r1llcefoGqXsCIFUEJVDJHjitiIgfxt69Zntk04cQiALli8bCF8WsWqM5VkQ3fHpnsnnE7ZkkdGGqmurnYTiQR3dXUlszbyRDdetmWdAGh51XHLfev4PR0bN2WnTy+vOm45ec6Iz+QybFXYj/DzjASTfraWxZaeR1a2dnU983T2uBZULHuZA97U2fn07vEMyToCmnSS/jFQh1iszxXpe0k06j0c+tQxxdgnk6wmBHqNpbMb//f992HCZ1xeXh7NycmR1tYgaUxNTY3Tu2O0LmIS97S1tQ1MIkllS0dT9W8/DFj2ABkIQEcNgCQzy5Ev5ab8G1ifxvnOCQbJIYVxzsMljx2Dpjq5pe6jqgB5vvnWHqS2RcEmO30Zg8xeeP5Mct/e5a66idBkGwEJgOHw1ITAnbne22LOPzOXzRofCn8sEUeG7pEDQ0z4YiWaE+tQa5pb+oMXYPUTYJPO9MawniI1mISX8gE8gcb6VFD49VDEsODFKptaiHxZCK8i6KsI9NaUP/qb0qp4haosIsE5SnilAleC+ENK+kqAXyPGKZxgnOIAYI4/FZ42QfVYQFSVPlpWsfQHQahzNo+gKUsaqTMAZNhzz1VT8LkJG0WmCM8e29TWHO8AX5poLFNrrvZhq1ylfCiVjV/gTdmSjgnMuryAyOxDViPo6pQkqydIC+kxyITkppqWonTmrlwBfXVQ8maNd+k1TZTEpuoX7/ub4zbhZH1Adh+yPjMARLjgsyOJ6BvTv79jxw6jQGwYBdFJJCkarz5O2b8pJaPe3tkPKHE1GedYsKlmx413dT23fepguEOyIQDILWjG6N4OuNEYvJSE0XAEVR+R/Chs6rMAfbCpToGmOq5E0552rLp4JswdqYDFlD0YZy88fxbcT2xzzp+3yx/8EKFpKACFuB6M+09D1wyFUYKd7qp3REDfs9AcHzKuUpRA7WxEnN1I/WmRd+8da1BnVtbVBQlRLn38NDg5r0VySEChekFEUDiAGCh+BABBJqXDypTkgGjdti0tn0n/bcGipV9lnz/Z3bnxYgC/A4CyimVfI7KPdm3ZfMcUrrIgrznLh4joju4tG28CANTW3ljW3neXR3mvB/ALAFpevuwlMLIcoG1dHYX3A3FZuHDpMqv0EhBiZbFlK+FLV3f3pufKy5ccn5PjP5c+YSsrjy+2lvI7O59uC08/JEdwVyRP31OyaGmsZ8umDgBYULnkWAiiRmf/jXg06rF2pRdqefmJZcqplUQkLvP/tbdv6AWAlKG7Zppk6PZszKbsDhIHOSDLypYek0rRdjdXzyDlBRrB2m3Pb9yaBoNYLJbja8EqIo3oHv8pEO/MrlFRtmjZiap6CgPbuzpa7svasFJSXV3oeJHXAIDvpu7vaW3tB4Dy8nh1cXFuR8/OkVPIp51dXS2tAFC+aEktlBaL8uZtnRsfzJZqShcuOcswLRSYTds6NvwdAJVXxk9T0eOUNacstqw3Bd3U0dHSU1oV/2lv21N9FRVLSpOk0d6OZ7akl0dJbNnSlJvs3tXaOlBeHp8rhs4mFYdV/jyJhDiZwuz19KAfR7XYa8NaB42VCYBuh5s7HmlIDRJDApNzIa54LI56slRXB0WdqfTu+fluTd4xBxFHsA8P29kLz88n5x1znRkPbjXnrUwXZlGA1qLWUdSZBoBDy0jW1cDpz4PiLc1+K84q6nYv+E4+nJ/40JwURCeqChEwj8DfE2X3IgWoDnFFXV36K1fBcTnMI5VJHQM3ykgOtSFv5n1BnZgV9vADmxABgJqaGjeQWczfQFIMgMOT3QQh55QXnDTxyNRBRbQNomeULFoaAwA0N/uzCuj17NOfAFB5RbxBjd4oyscI6H1lsf7vxONNjmU6jaDHK2g2gP9iRhw1Na4yf2tYIsXpp6esvE7YXpItGge+bHqWNZ2QEyDhVQRs6ur6x6hPXr0r8hUAKKs8/gQx3q0ALRGlU1Mid5UvOr4WAFy114z60TeE0ke2jScj1alDX4jkahMRXg+jLyVff1NaseQUACgtPXa+j4JfgHCBKpYJ0zUgnUXMGqgkyz4F1ZsIWKLAe8oqlv54bnX1TAAorVh+ivEiv1LQy1XxCuO5d5fFlq0AADH4Qs+O0R9D6DJxEAfqTFls6c2q/GkFx4j0irLY0sY0IJXH4j8m5k+K0mKCfGlBxdJLAPgq+hqAiglYDMgbHZUFQK3DFj8pLT12vhhT7sC5KT32BQuWLXRUvz3Dy+eSinhcDX4N1TNAtFzI/Ky8Mn7aAVb/nphj6gjbELAuAAA/+T0kBi8Gc15QiZ0CA4ZagZsXQSJ1I4DXIl5IqxEXRQPv8B//4IDjLZ9J7vGD8DPEoPSzdyNl88lZzkR/3kar7hDQzeTf/fds/2vjPl1qzIhanbmryozH/03QT+TDLNiDlASpocdCtgOaMksUxtklqfcc4929RVFnaM1qoJ4sLnm8DjkzX4PkkM1IB+lbnRyGl/gfNFYmAmBcebh+YQUQLS+Pz+3eu9cUx47LB+RDpHQfAMnPz5eMeEtpUXQZgBadLDuSevYmcmm1A/pRWUW8RwmPDg7aO7q6ntkG1Liqoz0kA2d1h+y4slh83e4hOX575+YflsfiCSJ9SVcorcyNVs8kREeC6kYZLruFUmrfxSb3EuhdAL4TSIqoJaZbwrAnTzUIdFeRs4gw2N3RcmXw+0vPtdbODrn6CZBOQRp3w3A95CvxI90dG78IAAtiSz/PoI8DeI9xnY+o6o7uzpb3BZ8teSmBb4p6uwfLF8er1dd3GJXXdXZu3h5KXT/L9SLvA3Ajk98Aop92b9l4KwCUx+JvV5XysP8zlHXLto5Nnwk+4zeq0sLuzpY3pHtXVrH092WLlp2owp1C8vdtHRtvSUtKJPzdeccd953uZzZdvWBhfBaAlm2dm24HgMJCLiBgALlOXlfbxkfKYnEtr9xY09WOR+Do6xT0eEfHk3vKYvHbBLh1e2fLHQCwsHLJWSJ8MYC3HjBt+Sg1B42NElZ/3opLH/8Bcud8HKN7fFC4uYkMEoMWuTPPxiWPvR+Np3yvsWGts7pxpRQCgx1m1euTVv6ST6ZsODBEONk2hZGAI0CzyH3bCPy3dbmr/iGkv1erf3ddenY0kdqzG7tHilDlRJCYmXSlnIEaKM4kH2cXkJk9Aovx9RfG0q0zVGbCdXar9+lj7O/vXItahxrWCOqguOKxQqh7E/xkkE90rOymwHEZib29CEqUEVbDToJOBxt7NqKKU8ngVpOKGAJyFHgsJ5K6LYitb5H9VnqawHcPKakfL4zFSxzSM1jpLGH+TWnFkg9v71z/mMMn/sLqjI+WLYovhmiUFFG25IaJUfMUcIMTqknJGJ3sN3V8YRoBoKl8+ktkGJ+OxeIl1qJACQWpUfNAWKRB0pGPatDEFieVV8R/pUQbBHTH9q0bNqeBmqY8wbywsIAKwf55jFRj/gzY0xBwYY8X0p+m2XSz8/vXDwxhqxtx1Xo4DaobOjs3b4/FanM6OpqTyvgtCZ1TXV0dHfVothH5XbpUe1dHy8/GOHdqOayVGICdnECAW74o3gBoDkCjAGaL6imdnU8/WVa19E9lsaWNBJSo5QJAk5EBjQIYBiEC1dy0TYHZUVGfXN+kGbN/heACAA8z8Gohe0NNTY3bs2O0hFVPLYvF41CQWM0lYGFVVc3Mtrb1e490jdGDNypuXK1QJTi4FsnBAbAzMQqSkRwRuLk34uLH4mhc6VPdGlqDOhNL3tM2wPYsX2XrDDhOOvQzOy06AbQXKetBkQNzxmyNNOaye59v6RnHjTxb6BQ/A2fkmZRrn3NAj86Ee+sMcusJNHsPUjYFUd63FLw1AGYiYnard3nMv+cbilpnJdZZYB2DSGHN9xHJK4WfsYtkGJ+I5BMU1+CaE3ZjDfiIsBaV8ojokYjJe794/kXWy31zd2fLlaHOvj/f+ySf1TplFfFXV1dXR/s7Wnq2d2y6s7uz5aMA/mDI1BcWxgt8eL9UQkSEfmIj0cuUtE8MO0BI3SR4aQu2E42KkjpB5qJ9OAVZ/agz/S0tQwA944FWgGmFKj3V2/vUcHY8JABsb2vp7OpoeaeFXA1gN6ncUl4Rf0coffABZOsWVTbj6duZdPjCEo4lzJwcqhsQUT8sdAPX7Q649CIuINoaiSgACiMH97Heh785lpaC4ChhGwvdb635M1n8WRQf1pR/V3ll/DRY+j6ItgnwHQO9KkulFoCUib19IhkpFbrv7d0AjlkQi5+kAG/r2PxwZ+doFIAq42GA/qzQdST0CzFy4Zw5mVD9fxrBiTMMviYwrj65G2q/ipwZDM3ypxIRrAcwF8CN/BKfXDsbTfW2vmGNKurMcal7N+0xydqUymNzEXUVaicWTyGQIQAj8O1ueP4ofGFQNAJTlEOmMkK80IBnWCj2wvP3ImV9qIb3jVMRBPDz4BgX7A/Ae1/Mv+faoH5ks8VF6wPR/5LHv4TcWRcgMeiPUxVUBZFcByN7NmM093/QoIz6I5RrUZUBpNra1u/dvv3ZHdu3rx+ZhFK6D4W2tLQmrzrUf8fE9mYlwmcSXrQxrYeWl5fnQuk4gW6OzrCVCqXujk1Xb+/c+IAjtgRKxzhKybCsj1Xh4vRi7X3qqREAI5SybwAgqK11VOl8VZ4g1jelt/zvALxJoecRBcbQLOBzQhH/veUV8Y9t79y8vrtj4zeI8UcFXj1ZNfDJxq77RIT6gd0qmMsHlfDWtPFyzxCdDSCWSMxnEudBBZaUly85vrW1NRmPxyNK9FaA/oGWlhQU3Wrcd6U9BOUV8Y8tiMUvDFUGZ1zRVaG/Aqjs7Jz/0PatG/40YwYehmq9SM4oLE4D9MnuLS23buvY9LiFngLCvEgk1x+bCilOg4SITwAoGYAutm155hkFekjxDSX5E4Ag0Ey1DUrl3R0b127r3HQ/uTwLYl4TBlsR/oltTOevh6BBGcDXMfrk2xDJOwHeyBjph5mRGrHImbUUmPdrfPzec9FISWpQXtNYb5Ykm9rXorb2OGfGN2aQ+z4PgkSQ351pXEXpABgQZDPSIImJahi2nA7idyYmgQ7S7asYkJkN1xlWuykB+/5F/r0PrkWtsxLNFhc96uC2Uz1c+vgHkTPzC0gM+CCMtxsQC0AMwkdx87HJwNVYL0coVZKMrxMIOzXJJy2RNFmKLHt3wosuAfDJrNPbikMfJl9vLottvJOwbDtUy4i0m+zgLwyMCvK3lS1a9kMV7FbrO0TUIuQ7Yb6rtaT65vKK+K8A/Lqrs+WnIvo1ZtxQFlt6Brbs8MOTfHgyT0eEh/5iNf9yhSZL5uc+0N0RuDgJpKAgw5CqPiGgG8pj8dMEOgLFYhJ8Pjx6bba9YrL05BRIA+NPcCUPAMTb8z2Ozj25rCL+ayXtI+gcArpdd2hme/uGrvKK+DfU8C1lsfizA0MoJdLncyPe7QCYBF9Qo98qq1h6PMBQ0kJi/7OhKmIp855qna1bm+9bEFv6kgUVffcRlm7ZO4wqInqot9xNVfQn7rFqVpXH4jcFqhUzoM8bo5GgcK/8xoK+VFYRX04GN3a1t6wvr4hPSC5B/wfGKjV8d8ZG61ADW3y7LBY/LUiyIhUq8mWMLxv/T6NejrWgUrLgkvWnws37O8QnqOVxeRdVfeTOcpAavhvb+utw+8oE1qjRetJ0VuOtkQv+yxVclUdmyQgskrBpcZDpIBBQ0zgAEgY5M+FgBDYJ4OYOz/vyGfjDgKLOkK4RrF5n0LjSx2VPvh9u7nfhJy3EMmhC3/PmOBjZdTOuO/kToe3kiDHL5h133AzHi+b2tj3Vt7/vlVSfVFiAoWRra+sAAFRULJ9DZKMdHS09k9FiSyuW1DBREQs6t27dtDH9hXg8HtkzpK8kkHZ35v61qmp33ujoHC+UTFBcfEK+idoTyXJnd/fTXQBQXHVCkSv2ZGVp6247vq2k+vG5aZfcxFZcdUIR8YiGnxMAnVtdPTMCRNP3VFdXRxO+c4YlJ0JJ/7F0KG5J9UmFnhlN7HzmmXFpvysqlpRGIv6u1tbWZCwWL0mlcgfS/Y3FYjmquXPShsI0kQmQXPXy/k40nFu6LX9gPdb7gcv1xDI1qRMU6NnWsenx7HmLxWI5PgpeCkBn5euDLS0tKQAojMVLonbm3q6uf4xm224CgyEtVtbnt7VvfhaZMPL4XDV6Bgg7u7dseqikpLqwp6dsd9owXlR5fLGxWh0hZ2NHx5N7ysuPKetavKAXzaHhvLbWiW3pn5/1bimtmi1cuOFllhCxSfcfoUpG/+x4iH03Z3qTXLr+M8ib/zWM7vEyZuGJoOCNNGMwWYebT+lHgzraCNuEeq5Hk30CZ+UXOjkfYOAjOcTHAIRR+PAgApDQmEGLxqeVotB4ocQgkwuDCBhD8EZIqckj+7UK7/dPZ3Ii1C2joGozgMuevgRu9Dp4CYEKTQADi2iBQWr4CeTMfClaHvGwpu5oRDweba78gS6aw7n3xejf4cZhTMa61EPsF0/CKJQD6MOhjpWmiPGQf4UFt29Lu+Aue+qnyJ31dozs8UCTgELODAd+6llI8l245qSHoEqob2JtaspUb3oU5+eVuXQ+VN9sSVdEYQqj4NDnphBoFneUYELrn4ViGH6KQI9D9be+sWtiyT88n452XN0Q10asYDSu9PHpB3ORM/ObiOS9H6ODQZ6U8WAgcCIM1V3QxOm4pqY1Iw0dnfnUg/zeC93HWYtoElrtOKOWTuKz1gm/tb97Xmg8k/WdJjDx9jcmeoHvTNwsPJkHZpKxyBT+ekwyfj3EOZ4MJCbO8YGC0VTz9i8ICFBCAwi7nnORn7gf0RmvwMheH0zOhPQMFm6egfpJWPkCrl1+Q7Bf15g6AB9p+jatzOIc7MHZc4dM5GQQTlHoUiFdAEUhAQFlmHSQlLYRod2AH/dJHl+Yuue57LDnpro61McLKcMZuOLplwPmW4jknoTRvTawGdC42lVgQzCuj9Toa3H9yWtRt8ZkpIrpNt2m2wsBQlgZubFR8OkNc5GD+xHJOxmjg5NJCkEQVM4MIDnyAFSuxLXL16WdOrWr15m3330HzVm/W+oPMRz6Vlzkrq+pwW2XXSQZnf+zD5XALbgMwMdhXIPUsAWx2advARgoEoNvwdde8ssjRECabtPtPwwQso2MFz9RhIh7DyJ5p2J0YF9QCKrPCyL5Jsz+/EuQ3oSrjv9bNsDUbL/AnL+7jZZt3Ijduds1BImMeNaABloBcH+8hTcijpZly9CEOoumLMPfpU+Ww7jvhepHEM0rRmIgBKUJpexVLYxrwMYiNfo2XH9y0zQYTLfpdjiAACAjXn9y7WzkFf0C0YKzMbLHDxMb0z4nMkDImUHwk4DYvwL6Mxjze1y1rGPKPjQ0EBpXT53w4SMbCjBTXwaitwB4IyL5c5AaAaxnQyCgfewbkTwHavciNfp2XH/KvdNgMN2m25EAhGxJobbBwUvrvolo3oeRHAHEnxgfMHY6A4xoPoENkBweBvQRgP4Cq4/DwWZI/nbkVA3uY9hrWJuD0bnzQagC0QkAXg7Fy+FGF8JEgNQwYP3g+fsAkihAgtzZBt7wZqSG3oYbTn9iGgym23Q7koCQsSmEp/ilT7wPTvRrcCKzkBi0YeULnjSOWxVgY+DmAOwGBWWSwwLCDij2ABgG6RBAUSgKQFoA0Hw4kTw4OQENwU8AfkqCpC1qJqlHqVC1cCIOnBzAG/0p9uz6OP7nlbunwWC6TbejAQhp78MacBBF+PBxcApuhJtzLmwS8JJ+eGrz5BlbKfAwBqneDdgAbBBWbw+TuobEZPEBsRqWRguTO2Py5yoExAa5M4HkSDfUXoFrlv94nLoz3abbdDsagIDx5CUAuPzpd4L5Srh5x8JPAF7Shgc47+f5GsZOaToONxNqAgJIab9VqVUDaYHJQXQGkBpJAvguvKGrcMPpPahbY/4/IB1Nt+n2bwIIabvCaiiIFBc/kY+I+35APwo39xioAqmRwLhHSkH+1cMpOx8WrQtKqjPcKMPJBZJDIyBaA/G/jmtPfHofsJpu0226vUiAMJm0cNGjeZiX+19QuRDAq5Azw4VYwE8C1hvLSKshZZnCHEP7SA6UTiASRBCyIThRwIkGz/KTzwHmF4DcjmuObw3UAzVHqfjKdJtu04BwyLaFdLu85ViQngvgNRD/VLApgRMNE/JYQG1gL1AJUy+EWgJzEGBJoe1QfMBPDYNoEwh/gdA9GIk8gJuPTWbsBPE6PQo05Ok23aYB4bCBoWGdAdYJGrOSqV7eMg9ql4NwKlSPB2ExVEoBzAIwAwoXRBZBLcI9INoJpQ6QtkDpMRA9mZEEsuMtsEKmgWC6Tbcj1/4fpoUK6B+AMcwAAAAASUVORK5CYII=";
+
+/* doors: the single point on each room's wall agents pass through, matching the floor plan */
+const DOORS = {
+  lobby:     { gx:7,    gy:10,  edge:'top'    },
+  diskusi:   { gx:11,   gy:10,  edge:'top'    },
+  training:  { gx:7.5,  gy:9,   edge:'bottom' },
+  pelaksana: { gx:3.4,  gy:5.3, edge:'right'  },
+  lnd:       { gx:3.4,  gy:9.9, edge:'right'  },
+  bermain:   { gx:12,   gy:6,   edge:'left'   },
+  pantry:    { gx:6,    gy:1.5, edge:'left'   },
+};
+/* floor 2 doors - purely visual (no one ever walks floor 2, so these never
+   touch the corridor/pathfinding logic above), all opening onto each
+   room's west wall so Meeting -> Koordinator -> Manager read as one shared
+   walkway, door to door. */
+const DOORS2 = {
+  meeting: { gx:5,    gy:1.8, edge:'left' },
+  koor:    { gx:11,   gy:1.5, edge:'left' },
+  manager: { gx:14.7, gy:1.5, edge:'left' },
+};
+/* corridor network: two vertical hallways (west/east, in the empty 1-wide gaps
+   between rooms) connected by one horizontal spine row at the bottom. These
+   coordinates sit exactly on the gray "leftover" floor cells (not covered by
+   any room), so walking along them visually tracks the real hallway. */
+const CORRIDOR = { spineY:9.5, westX:3.7, eastX:11.5 };
+function corridorLineOf(roomId){
+  if (roomId==='pelaksana' || roomId==='lnd' || roomId==='pantry') return 'west';
+  if (roomId==='bermain') return 'east';
+  return 'spine'; // lobby, diskusi, training open directly onto the spine row
+}
+function anchorPoint(roomId){
+  const d = DOORS[roomId];
+  const line = corridorLineOf(roomId);
+  if (line==='west') return { gx:CORRIDOR.westX, gy:d.gy };
+  if (line==='east') return { gx:CORRIDOR.eastX, gy:d.gy };
+  return { gx:d.gx, gy:CORRIDOR.spineY };
+}
+/* 3D orbit: rotate the whole model 90 degrees at a time around its center,
+   so the office can be "digeser" to view from any side. rotIndex cycles
+   0..3; every box/wall/agent/door already funnels through project(), so
+   changing it and rebuilding the scene re-orients the entire building. */
+let rotIndex = 0;
+const PIVOT_C = 8, PIVOT_R = 6.6;
+function rotateGrid(c, r){
+  const dc = c - PIVOT_C, dr = r - PIVOT_R;
+  let nc, nr;
+  switch(((rotIndex%4)+4)%4){
+    case 0: nc = dc;  nr = dr;  break;
+    case 1: nc = -dr; nr = dc;  break;
+    case 2: nc = -dc; nr = -dr; break;
+    default: nc = dr; nr = -dc; break;
+  }
+  return { c: nc + PIVOT_C, r: nr + PIVOT_R };
+}
+function project(c, r, z = 0){
+  const g = rotateGrid(c, r);
+  return { x: originX + (g.c-g.r)*(TW/2), y: originY + (g.c+g.r)*(TH/2) - z };
+}
+function lerp(a,b,t){ return { x:a.x+(b.x-a.x)*t, y:a.y+(b.y-a.y)*t }; }
+function pts(arr){ return arr.map(p=>`${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' '); }
+function poly(points, fill, extra=''){ return `<polygon points="${pts(points)}" fill="${fill}" ${extra}/>`; }
+function box3d(c1,r1,c2,r2,z0,h,colors){
+  const N=project(c1,r1,z0+h), E=project(c2,r1,z0+h), S=project(c2,r2,z0+h), W=project(c1,r2,z0+h);
+  const Wb=project(c1,r2,z0), Sb=project(c2,r2,z0), Eb=project(c2,r1,z0);
+  let out = poly([W,S,Sb,Wb], colors.left);
+  out += poly([S,E,Eb,Sb], colors.right);
+  out += poly([N,E,S,W], colors.top);
+  return out;
+}
+function dropShadow(c,r,rx,ry,z0){
+  const p = project(c,r,(z0||0)+0.5);
+  return `<ellipse cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" rx="${rx}" ry="${ry}" fill="#000" opacity="0.16"/>`;
+}
+function wallQuad(c1,r1,c2,r2,z0,h,fill,opacity){
+  const p1=project(c1,r1,z0), p2=project(c2,r2,z0), p3=project(c2,r2,z0+h), p4=project(c1,r1,z0+h);
+  return poly([p1,p2,p3,p4], fill, `opacity="${opacity}"`);
+}
+function floorFill(c0,r0,w,h,z,colA,colB){
+  let out='';
+  for(let r=0;r<h;r++) for(let c=0;c<w;c++){
+    const N=project(c0+c,r0+r,z), E=project(c0+c+1,r0+r,z), S=project(c0+c+1,r0+r+1,z), W=project(c0+c,r0+r+1,z);
+    out += poly([N,E,S,W], (c+r)%2===0 ? colA : colB);
+  }
+  return out;
+}
+function wallsAround(rm,z0){
+  // glass partition "sekat" with aluminum-look frame mullions + top/bottom rails,
+  // like the office-partition reference image
+  let out='';
+  const frame = '#3c4760';
+  const edges = [
+    { c1:rm.c, r1:rm.r, c2:rm.c+rm.w, r2:rm.r, op:0.17 },
+    { c1:rm.c, r1:rm.r+rm.h, c2:rm.c+rm.w, r2:rm.r+rm.h, op:0.17 },
+    { c1:rm.c, r1:rm.r, c2:rm.c, r2:rm.r+rm.h, op:0.23 },
+    { c1:rm.c+rm.w, r1:rm.r, c2:rm.c+rm.w, r2:rm.r+rm.h, op:0.23 },
+  ];
+  edges.forEach(e=>{
+    out += wallQuad(e.c1,e.r1,e.c2,e.r2,z0,42,'#dce8ff',e.op);
+    out += wallQuad(e.c1,e.r1,e.c2,e.r2,z0,3,frame,0.85);
+    out += wallQuad(e.c1,e.r1,e.c2,e.r2,z0+39,3,frame,0.85);
+    const horizontal = (e.r1===e.r2);
+    const span = horizontal ? Math.abs(e.c2-e.c1) : Math.abs(e.r2-e.r1);
+    const segs = Math.max(2, Math.round(span));
+    for(let i=1;i<segs;i++){
+      const t = i/segs;
+      if (horizontal){
+        const fc = e.c1 + (e.c2-e.c1)*t;
+        out += wallQuad(fc-0.025, e.r1, fc+0.025, e.r1, z0, 42, frame, 0.85);
+      } else {
+        const fr = e.r1 + (e.r2-e.r1)*t;
+        out += wallQuad(e.c1, fr-0.025, e.c1, fr+0.025, z0, 42, frame, 0.85);
+      }
+    }
+  });
+  return out;
+}
+
+/* ============ FLOOR 1 ROOMS ============ */
+const PATH1 = { c:0, r:0, w:16, h:13.2 };
+const ROOMS1 = [
+  { id:'lobby', name:'Lobby', cap:null, icon:'🛎️', c:5, r:10, w:4, h:3, floor:'#cdb98f', floor2:'#c3ad7e' },
+  { id:'diskusi', name:'Area Diskusi', cap:null, icon:'☕', c:9, r:10, w:4, h:3, floor:'#7fd1c4', floor2:'#6cc1b3' },
+  { id:'training', name:'Ruang Training', cap:15, icon:'📋', c:4, r:3, w:7, h:6, floor:'#e6d9b8', floor2:'#dccaa0' },
+  { id:'bermain', name:'Area Bermain', cap:null, icon:'🎮', c:12, r:3, w:4, h:6, floor:'#c58fe0', floor2:'#b67bd4' },
+  { id:'pelaksana', name:'Tim Pelaksana Program', cap:4, icon:'🎤', c:0, r:3, w:3.4, h:4.6, floor:'#d3a8ec', floor2:'#c494e3' },
+  { id:'lnd', name:'Ruang Dev / L&D AI', cap:6, icon:'🧑‍🏫', c:0, r:7.6, w:3.4, h:5.2, floor:'#8fe0bb', floor2:'#78d3a7' },
+  { id:'pantry', name:'Pantry', cap:null, icon:'🍴', c:6, r:0, w:4, h:3, floor:'#e9d87c', floor2:'#dfcb64' },
+];
+
+/* ============ FLOOR 2 ROOMS (elevated) ============ */
+/* starts at c:5 (not 0) on purpose: the stretch to the left of the meeting
+   room has no room on it, so it's left floor-less; everything from the
+   meeting room rightward keeps its floor like before. */
+const PATH2 = { c:5, r:-0.6, w:13, h:4.4 };
+const ROOMS2 = [
+  { id:'meeting', name:'Ruang Meeting (Lt.2)', cap:8, icon:'🗣️', c:5, r:0, w:5.5, h:3.6, floor:'#9fb8e6', floor2:'#8ca7d9' },
+  { id:'koor', name:'Koordinator AI (Lt.2)', cap:1, icon:'🧭', c:11, r:0, w:3, h:3, floor:'#8fb3e8', floor2:'#7fa3da' },
+  { id:'manager', name:'Training Manager (Lt.2)', cap:1, icon:'👔', c:14.7, r:0, w:3, h:3, floor:'#e0c988', floor2:'#d6bc74' },
+];
+
+/* ============ AGENTS ============ */
+function seatF1(id, dc, dr){ const rm = ROOMS1.find(x=>x.id===id); return { gx:rm.c+dc, gy:rm.r+dr, elev:0 }; }
+function seatF2(id, dc, dr){ const rm = ROOMS2.find(x=>x.id===id); return { gx:rm.c+dc, gy:rm.r+dr, elev:FLOOR2_BASE }; }
+
+const AGENTS = [
+  { id:'lobby1', name:'Resepsionis AI', room:'lobby', color:'#e0956b', g:seatF1('lobby',1.0,0.2),
+    tasks:['Menyambut tamu & peserta training','Mengarahkan ke ruang yang dituju','Mencatat kehadiran tamu'], status:'running' },
+  { id:'manager', name:'Training Manager', room:'manager', color:'#d4a537', g:seatF2('manager',1.3,1.5), floor2:true, dir:'E',
+    tasks:['Meninjau anggaran program','Menyelaraskan program dgn target bisnis','Approve pengajuan budget'], status:'running' },
+  { id:'koor', name:'Koordinator AI', room:'koor', color:'#5b8cff', g:seatF2('koor',1.3,1.5), floor2:true, dir:'E',
+    tasks:['Membagi tugas ke tim L&D','Memantau status semua agent','Menyiapkan ringkasan harian'], status:'running' },
+  { id:'lnd1', name:'L&D Leader', room:'lnd', color:'#2fae8a', g:seatF1('lnd',0.7,0.9), dir:'N',
+    tasks:['Menentukan strategi pelatihan','Menyusun anggaran training'], status:'running' },
+  { id:'lnd2', name:'Instructional Designer 1', room:'lnd', color:'#34d399', g:seatF1('lnd',1.9,0.9), dir:'N',
+    tasks:['Merancang kurikulum leadership','Menyusun modul bab 3'], status:'running' },
+  { id:'lnd3', name:'Instructional Designer 2', room:'lnd', color:'#34d399', g:seatF1('lnd',1.9,2.0),
+    tasks:['Menyusun silabus onboarding','Mendesain slide materi'], status:'running' },
+  { id:'lnd4', name:'Trainer / Facilitator', room:'lnd', color:'#5fd6c0', g:seatF1('lnd',0.7,2.6),
+    tasks:['Menyiapkan sesi fasilitasi','Menyusun ice-breaker peserta'], status:'idle' },
+  { id:'lnd5', name:'Training Coordinator', room:'lnd', color:'#8fe3c6', g:seatF1('lnd',1.7,3.3), dir:'W',
+    tasks:['Menjadwalkan sesi batch Desember','Registrasi peserta baru'], status:'waiting' },
+  { id:'lnd6', name:'L&D Analyst', room:'lnd', color:'#1f8f72', g:seatF1('lnd',2.4,3.3), dir:'E',
+    tasks:['Mengukur efektivitas training','Menyusun training matrix'], status:'idle' },
+  { id:'tp1', name:'MOT / Project Lead', room:'pelaksana', color:'#b06bf0', g:seatF1('pelaksana',0.8,1.0), dir:'N',
+    tasks:['Mengarahkan jalannya pelatihan','Mengambil keputusan utama program'], status:'running' },
+  { id:'tp2', name:'Co-Trainer', room:'pelaksana', color:'#c77dff', g:seatF1('pelaksana',2.0,1.0), dir:'N',
+    tasks:['Membantu fasilitasi sesi','Time-keeping jalannya acara'], status:'running' },
+  { id:'tp3', name:'Observer', room:'pelaksana', color:'#d79bff', g:seatF1('pelaksana',0.8,2.6),
+    tasks:['Memantau dinamika kelompok','Menilai capaian peserta'], status:'idle' },
+  { id:'tp4', name:'Panitia Operasional', room:'pelaksana', color:'#e3b8ff', g:seatF1('pelaksana',2.0,2.6),
+    tasks:['Mengurus perlengkapan & konsumsi','Cek teknis ruangan/platform'], status:'waiting' },
+];
+const COMMON_AREAS = ['pantry','diskusi','bermain'];
+
+let names = {};
+try{ names = JSON.parse(localStorage.getItem('boc-office-names')||'{}'); }catch(e){ names = {}; }
+/* chair offset relative to a desk center, by facing direction. dir is the
+   side the CHAIR sits on relative to the desk - the person then faces the
+   opposite way, across the desk. 'S' (default) is the original look: chair
+   south of desk, person faces north. 'N' puts the chair on the far/outer
+   side of a north-south facing pair so two agents end up looking at each
+   other across the gap between their desks; 'E'/'W' do the same sideways
+   (used for the dev-room horizontal pair, and for Koordinator/Manager who
+   now face the door on their room's west wall). */
+function chairOffset(dir){
+  switch(dir){
+    case 'N': return { dc:0, dr:-0.42 };
+    case 'E': return { dc:0.42, dr:0 };
+    case 'W': return { dc:-0.42, dr:0 };
+    default:  return { dc:0, dr:0.42 }; // S
+  }
+}
+function recomputeAgentPositions(){
+  AGENTS.forEach(a=>{
+    if(names[a.id]) a.name = names[a.id];
+    // everyone except the receptionist sits in the chair drawn right next
+    // to their desk (same offset the desk+chair furniture loop uses), at
+    // the chair's seat height - not floating above the desk's own center.
+    a.seated = a.room !== 'lobby';
+    const off = chairOffset(a.dir);
+    const gx = a.g.gx + (a.seated ? off.dc : 0), gy = a.g.gy + (a.seated ? off.dr : 0);
+    const z = a.seated ? a.g.elev + 15 : a.g.elev + 22;
+    const p = project(gx, gy, z);
+    a.seatPos = { x:p.x, y:p.y };
+    a.pos = { x:p.x, y:p.y };
+    if (a.currentTask === undefined) a.currentTask = a.tasks[0];
+  });
+}
+recomputeAgentPositions();
+
+/* ============ BUILD SCENE ============ */
+function buildScene(){
+  let svg = '';
+
+  /* --- floor 1 --- */
+  svg += floorFill(PATH1.c, PATH1.r, PATH1.w, PATH1.h, 0, '#9aa0ad', '#8f95a2'); // corridor/walkway base
+  ROOMS1.forEach(rm=> svg += floorFill(rm.c, rm.r, rm.w, rm.h, 0, rm.floor, rm.floor2));
+  ROOMS1.forEach(rm=> svg += wallsAround(rm, 0));
+
+  /* --- floor 2 base (floor + walls drawn early so furniture/agents painted
+     later are not hidden underneath them). PATH2 now starts at the meeting
+     room's left edge, so the floor is back everywhere on floor 2 except the
+     stretch left of the meeting room, which has no room on it. --- */
+  svg += floorFill(PATH2.c, PATH2.r, PATH2.w, PATH2.h, FLOOR2_BASE, '#b7bdc9', '#aab0bd');
+  ROOMS2.forEach(rm=> svg += floorFill(rm.c, rm.r, rm.w, rm.h, FLOOR2_BASE, rm.floor, rm.floor2));
+  ROOMS2.forEach(rm=> svg += wallsAround(rm, FLOOR2_BASE));
+
+  /* entrance door marker (front wall opening) */
+  svg += wallQuad(7.6, 13.2, 10.4, 13.2, 0, 34, '#ffd166', 0.5);
+
+  /* sliding-door markers per room: dark frame + overhead rail + an offset glass
+     panel riding the rail, like a glass sliding door. z0 lets the same
+     drawing be reused at floor-2 elevation for the Meeting/Koordinator/
+     Manager doors. */
+  const frameCol = '#2f3b52', railCol = '#1c2535', panelCol = '#bcd4f0';
+  function drawSlidingDoor(d, z0){
+    const half = 0.42;
+    if (d.edge === 'top' || d.edge === 'bottom'){
+      svg += wallQuad(d.gx-half, d.gy, d.gx+half, d.gy, z0+34, 4, railCol, 0.95);
+      svg += wallQuad(d.gx-half*0.95, d.gy, d.gx+half*0.2, d.gy, z0, 33, panelCol, 0.55);
+      svg += wallQuad(d.gx-half*0.95, d.gy, d.gx+half*0.2, d.gy, z0, 2, frameCol, 0.95);
+      svg += wallQuad(d.gx-half*0.95, d.gy, d.gx+half*0.2, d.gy, z0+31, 2, frameCol, 0.95);
+    } else {
+      svg += wallQuad(d.gx, d.gy-half, d.gx, d.gy+half, z0+34, 4, railCol, 0.95);
+      svg += wallQuad(d.gx, d.gy-half*0.95, d.gx, d.gy+half*0.2, z0, 33, panelCol, 0.55);
+      svg += wallQuad(d.gx, d.gy-half*0.95, d.gx, d.gy+half*0.2, z0, 2, frameCol, 0.95);
+      svg += wallQuad(d.gx, d.gy-half*0.95, d.gx, d.gy+half*0.2, z0+31, 2, frameCol, 0.95);
+    }
+  }
+  Object.values(DOORS).forEach(d=> drawSlidingDoor(d, 0));
+  Object.values(DOORS2).forEach(d=> drawSlidingDoor(d, FLOOR2_BASE));
+
+  /* staircase up to floor 2 - placed right beside Ruang Tim Pelaksana (just
+     above it, in the open area next to Pantry), simplified ascending steps */
+  const stx = 0.5, stz = 0;
+  for(let i=0;i<5;i++){
+    svg += box3d(stx+i*0.55, 0.9, stx+i*0.55+0.55, 1.5, i*12, 12, { top:'#9aa5b6', left:'#6c7585', right:'#838d9d' });
+  }
+
+  /* --- furniture floor 1 --- */
+  const wood = { top:'#3b2f24', left:'#2a2117', right:'#332719' };
+  const darkwood = { top:'#4a3826', left:'#33261a', right:'#3d2c1e' };
+  const lightwood = { top:'#caa876', left:'#9c7d52', right:'#b48f61' };
+  const metal = { top:'#9aa5b6', left:'#6c7585', right:'#838d9d' };
+  const screenDark = { top:'#14161c', left:'#0d0e12', right:'#101216' };
+  const whiteboard = { top:'#f4f6fa', left:'#c7ccd6', right:'#dde1e8' };
+  /* palettes matched to the furniture reference photos */
+  const deskWhite = { top:'#eef1f4', left:'#c3c9d1', right:'#d8dde3' };       // adjustable work table
+  const meshChair = { top:'#5fae53', left:'#427a3a', right:'#4f9345' };       // green mesh office chair
+  const meetingWood = { top:'#c9a46a', left:'#9c7d4d', right:'#b38f5c' };     // oval meeting table
+  const blackMetalLeg = { top:'#1c1f26', left:'#111318', right:'#161920' };
+  const chairWood = { top:'#b98b55', left:'#8a6740', right:'#a37a4a' };       // café / meeting chair frame
+  const chairDarkCushion = { top:'#2b2b2e', left:'#1c1c1f', right:'#232326' };
+  const billiardRail = { top:'#15181f', left:'#0d0f14', right:'#10131a' };
+  const billiardFelt = { top:'#2f6fae', left:'#1f4d80', right:'#275f98' };
+  const beanbagBrown = { top:'#6b4a35', left:'#4a3224', right:'#5a3d2c' };
+  const orangeChair = { top:'#d8612f', left:'#a8441f', right:'#c25327' };     // lobby chairs
+  const ifpScreen = { top:'#0d1b2a', left:'#081220', right:'#0a1726' };
+  const ifpGlow = { top:'#3a7bd5', left:'#2a5aa0', right:'#3169bb' };
+
+  // every agent desk: white adjustable table (square footprint, so it looks
+  // right from any side) + green mesh chair, chair placed on whichever side
+  // chairOffset(a.dir) says - that's what lets pairs of agents in the same
+  // room sit facing each other instead of everyone facing the same way.
+  // lobby's receptionist already has a custom reception desk below, so it's excluded here
+  AGENTS.filter(a=>a.room!=='lobby').forEach(a=>{
+    const gx=a.g.gx, gy=a.g.gy, elev=a.g.elev;
+    svg += box3d(gx-0.32, gy-0.32, gx+0.32, gy+0.32, elev, 18, deskWhite);
+    const off = chairOffset(a.dir);
+    const cx = gx + off.dc, cy = gy + off.dr;
+    if (off.dc === 0){ // N/S: chair wider in c than r
+      svg += box3d(cx-0.16, cy-0.08, cx+0.16, cy+0.08, elev, 14, meshChair);
+    } else { // E/W: chair wider in r than c
+      svg += box3d(cx-0.08, cy-0.16, cx+0.08, cy+0.16, elev, 14, meshChair);
+    }
+  });
+
+  // lobby: wood reception desk + orange cushion chairs + the B One logo
+  // mounted on the wall behind the reception desk
+  svg += dropShadow(6.0,10.7,34,13);
+  svg += box3d(5.4,10.4,6.6,10.8,0,24, lightwood);
+  svg += box3d(6.9,11.5,7.5,11.9,0,16, orangeChair);
+  svg += box3d(7.7,11.5,8.3,11.9,0,16, orangeChair);
+  svg += box3d(7.3,12.1,7.9,12.45,0,10, darkwood);
+  (function(){
+    const lp = project(5, 11.3, 30);
+    svg += `<image href="data:image/png;base64,${LOGO_B64}" x="${(lp.x-55).toFixed(1)}" y="${(lp.y-34).toFixed(1)}" width="110" height="29" preserveAspectRatio="xMidYMid meet"/>`;
+  })();
+
+  // diskusi: two small café tables (wood) + dark cushion chairs
+  svg += box3d(9.4,11.0,10.1,11.4,0,14, chairWood);
+  svg += box3d(9.1,11.5,9.4,11.8,0,13, chairDarkCushion);
+  svg += box3d(10.1,11.5,10.4,11.8,0,13, chairDarkCushion);
+  svg += box3d(10.8,11.1,11.5,11.5,0,14, chairWood);
+  svg += box3d(10.5,11.6,10.8,11.9,0,13, chairDarkCushion);
+  svg += box3d(11.5,11.6,11.8,11.9,0,13, chairDarkCushion);
+
+  // pantry: counter, fridge, table (door now on the left, opens to the west corridor)
+  svg += box3d(6.3,0.4,7.7,0.9,0,26, darkwood);
+  svg += box3d(7.3,1.6,7.8,2.6,0,38, { top:'#dfe6ef', left:'#aab3c2', right:'#c3cbda' });
+  svg += box3d(8.4,1.6,9.0,2.1,0,18, lightwood);
+
+  // training: stage + IFP (interactive flat panel), podium; desk+chair for each of the 15 seats
+  svg += box3d(4.3,3.3,10.7,3.8,0,10, { top:'#cbb98f', left:'#a89468', right:'#bba77c' });
+  svg += box3d(7.0,3.02,8.7,3.12,26,42, ifpScreen);
+  svg += box3d(7.15,3.04,8.55,3.10,30,34, ifpGlow);
+  svg += box3d(7.4,3.4,8.0,3.75,0,30, darkwood);
+  (function(){
+    const tr = ROOMS1.find(r=>r.id==='training');
+    for(let row=0; row<3; row++){
+      for(let col=0; col<5; col++){
+        const gx = tr.c + 0.9 + col*1.1, gy = tr.r + 1.2 + row*0.9;
+        svg += box3d(gx-0.33, gy-0.22, gx+0.33, gy+0.22, 0, 14, deskWhite);
+        svg += box3d(gx-0.14, gy+0.26, gx+0.14, gy+0.42, 0, 12, meshChair);
+      }
+    }
+  })();
+
+  // bermain: billiard table (blue felt + dark rail), wall-mounted TV, beanbags, snack bar
+  svg += dropShadow(13.35,4.2,46,20);
+  svg += box3d(12.4,3.5,14.3,4.9,0,6, billiardRail);
+  svg += box3d(12.55,3.65,14.15,4.75,6,8, billiardFelt);
+  svg += box3d(15.5,3.2,15.95,3.55,38,46, screenDark);
+  svg += box3d(14.5,5.0,15.1,5.5,0,20, beanbagBrown);
+  svg += box3d(15.2,5.3,15.8,5.8,0,18, beanbagBrown);
+  svg += box3d(12.5,6.3,13.7,6.6,0,22, darkwood);
+
+  // pelaksana: speaker + whiteboard (desks/chairs already drawn via AGENTS loop above)
+  svg += box3d(0.3,3.3,1.0,3.6,0,16, { top:'#394258', left:'#262c3c', right:'#2f3649' });
+  svg += box3d(0.2,6.4,2.7,6.55,26,30, whiteboard);
+
+  // dev/L&D: whiteboard mounted flush on the room's real top wall (it used to
+  // float mid-room, overlapping the agents), bookshelf tucked in the clear
+  // bottom-left corner away from every desk
+  svg += box3d(0.3,7.62,2.8,7.72,26,30, whiteboard);
+  svg += box3d(0.3,11.95,1.3,12.35,0,32, darkwood);
+
+  /* floor 2 floor/walls were already drawn near the top of this function;
+     floor2 desks (koor/manager) use the same desk+chair already drawn by the
+     AGENTS loop above - no need to redraw here */
+
+  // meeting room (now bigger): IFP on the top wall (same treatment as the
+  // training room), oval wood table on black metal base + 6 chairs,
+  // plus a side credenza using the extra space
+  svg += box3d(6.6,0.02,8.6,0.12,FLOOR2_BASE+26,42, ifpScreen);
+  svg += box3d(6.75,0.04,8.45,0.10,FLOOR2_BASE+30,34, ifpGlow);
+  svg += dropShadow(7.75,1.78,52,20,FLOOR2_BASE);
+  svg += box3d(6.4,1.4,9.1,2.15,FLOOR2_BASE,14, meetingWood);
+  svg += box3d(7.4,1.62,8.1,1.95,FLOOR2_BASE,10, blackMetalLeg);
+  [[6.8,1.0],[7.75,0.95],[8.7,1.0],[6.8,2.55],[7.75,2.6],[8.7,2.55]].forEach(([cx,cr])=>{
+    svg += box3d(cx-0.18,cr-0.14,cx+0.18,cr+0.14,FLOOR2_BASE,13, chairWood);
+  });
+  svg += box3d(9.5,0.4,10.0,1.1,FLOOR2_BASE,20, darkwood);
+
+  // koor + manager offices: now facing the door (west wall), plus a guest
+  // chair on that same west side for anyone from the team who wants to
+  // konsul face-to-face
+  svg += box3d(13.0,0.5,13.4,1.1,FLOOR2_BASE,34, metal);
+  svg += box3d(17.0,0.5,17.4,1.1,FLOOR2_BASE,42, darkwood);
+  svg += box3d(11.2,1.32,11.52,1.68,FLOOR2_BASE,13, chairWood);
+  svg += box3d(14.88,1.32,15.2,1.68,FLOOR2_BASE,13, chairWood);
+
+  document.getElementById('world-svg').innerHTML = svg;
+}
+
+/* training seats (15) - trainees rendered as small lego-style characters,
+   seated at their desk, instead of flat occupancy diamonds */
+const TRAINEE_COLORS = ['#f2b45c','#f28c5c','#5ca9f2','#5cc9f2','#9c7bf0','#f05c9c','#5cf0b0','#f0e05c'];
+function buildTrainingSeats(){
+  const tr = ROOMS1.find(r=>r.id==='training');
+  const markers = []; let n=0;
+  for(let row=0; row<3; row++){
+    for(let col=0; col<5; col++){
+      n++;
+      const gx = tr.c + 0.9 + col*1.1, gy = tr.r + 1.2 + row*0.9;
+      // sit at the chair's own spot (same offset the chair box below uses),
+      // not standing at the desk's center
+      markers.push({ id:n, p: project(gx, gy+0.34, 13), color: TRAINEE_COLORS[(n-1)%TRAINEE_COLORS.length] });
+    }
+  }
+  return markers;
+}
+let TRAINING_SEATS = [];
+function renderTrainingSeats(occ){
+  const world = document.getElementById('world');
+  document.querySelectorAll('.trseat').forEach(n=>n.remove());
+  TRAINING_SEATS.forEach(s=>{
+    const filled = s.id <= occ;
+    const d = document.createElement('div');
+    d.className = 'lego-mini trseat';
+    d.style.cssText = `left:${s.p.x}px;top:${s.p.y}px;opacity:${filled?1:0};`;
+    d.innerHTML = `
+      <div class="head" style="background:${s.color}"></div>
+      <div class="torso" style="background:${s.color}"></div>`;
+    world.appendChild(d);
+  });
+  const capEl = document.getElementById('cap-training');
+  if (capEl) capEl.textContent = occ + '/15';
+}
+
+/* ============ DECOR ============ */
+function buildDecor(){
+  const world = document.getElementById('world');
+  document.querySelectorAll('.decorIcon').forEach(n=>n.remove());
+  const decor = [
+    { gx:9.0, gy:13.6, e:'🚪', z:0 }, { gx:5.4, gy:11.9, e:'🪴', z:0 },
+    { gx:13.5, gy:11.4, e:'🪴', z:0 }, { gx:3.9, gy:6.6, e:'🪴', z:0 },
+    { gx:0.4, gy:7.0, e:'🪴', z:0 }, { gx:6.1, gy:0.3, e:'🪴', z:0 },
+    { gx:16.3, gy:3.2, e:'🪴', z:0 }, { gx:12.0, gy:9.0, e:'🪴', z:0 },
+    { gx:3.6, gy:0.8, e:'🪜', z:0 },
+    { gx:5.5, gy:0.2, e:'🪴', z:FLOOR2_BASE }, { gx:17.1, gy:0.2, e:'🪴', z:FLOOR2_BASE },
+  ];
+  decor.forEach(d=>{
+    const p = project(d.gx, d.gy, d.z);
+    world.insertAdjacentHTML('beforeend', `<div class="decorIcon" style="position:absolute;left:${p.x}px;top:${p.y-6}px;transform:translate(-50%,-70%);font-size:19px;pointer-events:none;z-index:1;">${d.e}</div>`);
+  });
+}
+
+/* ============ LABELS ============ */
+function buildLabels(){
+  const world = document.getElementById('world');
+  document.querySelectorAll('.roomLabel,.roomCap,.floorTag').forEach(n=>n.remove());
+  ROOMS1.forEach(rm=>{
+    const top = project(rm.c+rm.w/2, rm.r, 42);
+    world.insertAdjacentHTML('beforeend', `<div class="roomLabel" style="left:${top.x}px;top:${top.y-6}px;">${rm.icon} ${rm.name}</div>`);
+    if (rm.cap) world.insertAdjacentHTML('beforeend', `<div class="roomCap" id="cap-${rm.id}" style="left:${top.x}px;top:${top.y+2}px;">${rm.cap}</div>`);
+  });
+  ROOMS2.forEach(rm=>{
+    const top = project(rm.c+rm.w/2, rm.r, FLOOR2_BASE+42);
+    world.insertAdjacentHTML('beforeend', `<div class="roomLabel" style="left:${top.x}px;top:${top.y-6}px;">${rm.icon} ${rm.name}</div>`);
+    if (rm.cap) world.insertAdjacentHTML('beforeend', `<div class="roomCap" id="cap-${rm.id}" style="left:${top.x}px;top:${top.y+2}px;">${rm.cap}</div>`);
+  });
+}
+
+/* ============ AGENTS RENDER ============ */
+function legoHtml(a){
+  // seated agents skip the legs (tucked under the desk, out of sight) and
+  // sit a touch lower so they read as sitting in the chair, not standing on it
+  const legsHtml = a.seated ? '' : `<div class="legs"><i></i><i></i></div>`;
+  return `
+    <div class="body">
+      <div class="head" style="background:${a.color}"></div>
+      <div class="torso" style="background:${a.color}"></div>
+      ${legsHtml}
+    </div>
+    <div class="ring"></div>
+    <div class="statusdot ${a.status}"></div>
+    <div class="task">${a.currentTask}</div>
+    <div class="tag">${a.name}</div>`;
+}
+function renderAgents(){
+  const world = document.getElementById('world');
+  AGENTS.forEach(a=>{
+    let el = document.getElementById('lego-'+a.id);
+    if(!el){
+      el = document.createElement('div');
+      el.id = 'lego-'+a.id;
+      el.title = 'Klik untuk lihat detail tugas';
+      el.onclick = () => openAgentDetail(a.id);
+      world.appendChild(el);
+    }
+    el.className = 'lego' + (a.seated ? ' seated' : '');
+    el.style.left = a.pos.x+'px';
+    el.style.top = a.pos.y+'px';
+    el.innerHTML = legoHtml(a);
+  });
+}
+function renameAgent(id){
+  const a = AGENTS.find(x=>x.id===id);
+  const old = a.name;
+  const n = prompt('Ganti nama agent:', a.name);
+  if(n && n.trim()){
+    a.name = n.trim();
+    names[id] = a.name;
+    try{ localStorage.setItem('boc-office-names', JSON.stringify(names)); }catch(e){}
+    renderAgents();
+    logActivity(`Nama agent diubah dari "${old}" menjadi "${a.name}"`, id);
+  }
+}
+
+/* ============ AGENT DETAIL PANEL (tugas, pipeline, dokumen, rename) ============ */
+const PIPELINE_STAGES = ['Backlog','Dikerjakan','Review','Selesai'];
+function pipelineStageOf(a){
+  if (a.status==='idle') return 0;
+  if (a.status==='waiting') return 2;
+  return 1; // running or break -> sedang dikerjakan
+}
+function roomNameOf(roomId){
+  const r = (ROOMS1.find(x=>x.id===roomId)) || (ROOMS2.find(x=>x.id===roomId));
+  return r ? r.name : roomId;
+}
+function hashNum(str){ let h=0; for(let i=0;i<str.length;i++){ h = (h*31 + str.charCodeAt(i)) >>> 0; } return h; }
+const AGENT_REVIEWS = {}; // review (approve/minta revisi) per laporan agent, keyed by agent id
+function reviewBadge(review){
+  if (!review || !review.status) return `<span class="taskBadge">Belum direview</span>`;
+  if (review.status === 'approved') return `<span class="taskBadge in_progress">✅ Disetujui</span>`;
+  return `<span class="taskBadge revision">🔁 Perlu Revisi</span>`;
+}
+function reportFor(a){
+  const n = hashNum(a.id);
+  const done = 2 + (n % 5); // deterministic per-agent, not random on every open
+  const highlights = [
+    'Seluruh tugas prioritas diselesaikan tepat waktu.',
+    'Koordinasi lintas tim berjalan lancar tanpa kendala berarti.',
+    'Sebagian output masih menunggu review dari atasan.',
+    'Produktivitas stabil dibanding periode sebelumnya.'
+  ];
+  return {
+    name: `Laporan_${a.name.replace(/\s+/g,'_')}.pdf`,
+    meta: `Diperbarui hari ini · ${done} tugas selesai minggu ini`,
+    desc: `Ringkasan progres & output kerja ${a.name} di ${roomNameOf(a.room)} untuk periode berjalan.`,
+    body: [
+      `<b>${a.name}</b> (${roomNameOf(a.room)}) telah menyelesaikan <b>${done} tugas</b> pada periode berjalan. Status saat ini: ${(STATUS_LABEL[a.status]||a.status).toLowerCase()}.`,
+      `Tugas yang sedang/baru dikerjakan: ${a.tasks.slice(0,3).join('; ')}.`,
+      highlights[n % highlights.length],
+      `Dokumen ini dihasilkan otomatis oleh sistem koordinasi AI berdasarkan aktivitas agent selama periode berjalan.`
+    ]
+  };
+}
+const STATUS_LABEL = { running:'Sedang mengerjakan tugas', waiting:'Menunggu review/approval', idle:'Siap, belum ada tugas aktif', break:'Sedang istirahat' };
+let currentModalAgentId = null;
+function openAgentDetail(id){
+  const a = AGENTS.find(x=>x.id===id);
+  if(!a) return;
+  currentModalAgentId = id;
+  document.getElementById('modalAvatar').style.background = a.color;
+  document.getElementById('modalName').textContent = a.name;
+  document.getElementById('modalRole').textContent = roomNameOf(a.room);
+  document.getElementById('modalStatus').innerHTML = `<span class="statusdot ${a.status}" style="position:static;display:inline-block;border:none;width:8px;height:8px;margin-right:6px;vertical-align:middle;"></span>${STATUS_LABEL[a.status]||a.status}`;
+  document.getElementById('modalTasks').innerHTML = a.tasks.map(t=>
+    `<li class="${t===a.currentTask?'current':''}">${t}${t===a.currentTask?' — sedang dikerjakan sekarang':''}</li>`
+  ).join('');
+  const stage = pipelineStageOf(a);
+  document.getElementById('modalPipeline').innerHTML = PIPELINE_STAGES.map((s,i)=>
+    `<div class="stage ${i===stage?'active':(i<stage?'done':'')}">${s}</div>`
+  ).join('');
+  const rep = reportFor(a);
+  const modalReportEl = document.getElementById('modalReport');
+  modalReportEl.onclick = ()=> openDocViewer('agent', a.id);
+  modalReportEl.innerHTML = `<div class="rname">📄 ${rep.name}</div><div class="rmeta">${rep.meta}</div><div class="rdesc">${rep.desc}</div>
+    <div style="margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:6px;">
+      ${reviewBadge(AGENT_REVIEWS[a.id])}
+      <span style="font-size:9px;color:var(--muted);">👁 Klik untuk buka &amp; review</span>
+    </div>`;
+  document.getElementById('agentModalOverlay').style.display = 'flex';
+}
+function closeAgentDetail(){ document.getElementById('agentModalOverlay').style.display = 'none'; }
+document.getElementById('agentModalClose').onclick = closeAgentDetail;
+document.getElementById('agentModalOverlay').addEventListener('click', e=>{
+  if (e.target.id === 'agentModalOverlay') closeAgentDetail();
+});
+document.getElementById('modalRename').onclick = ()=>{
+  if (!currentModalAgentId) return;
+  renameAgent(currentModalAgentId);
+  openAgentDetail(currentModalAgentId);
+};
+
+/* keeps the open agent-detail panel and the always-visible coordination
+   sidebars in sync whenever any agent's status/task changes from the
+   simulation loop */
+function refreshOpenPanels(id){
+  if (currentModalAgentId === id) openAgentDetail(id);
+  renderDashboard();
+  renderTaskQueue();
+  if (profileOpen) renderProfileDashboard();
+}
+
+/* ============ AUTO JOB-DESK COORDINATION ============ */
+// setiap tugas baru dicocokkan ke agent yang job desk-nya paling relevan
+// (dicari dari nama agent, nama ruangan, dan daftar tugas yang sudah ada
+// padanya) — tanpa match sama sekali, tugas otomatis dikoordinasikan oleh
+// Koordinator AI, sesuai job desk-nya sendiri ("membagi tugas ke tim L&D").
+const STOPWORDS = new Set(['dan','di','ke','dari','yang','untuk','pada','dengan','atau','ini','itu','para','ada','agar','akan','oleh','bagi','jadi','juga','nya','dalam','atas','sudah','belum','sedang','harus','bisa','agent','tim','buat','buatkan','tolong','mohon']);
+function keywordsOf(text){
+  return (text||'').toLowerCase().replace(/[^a-z0-9\s]/g,' ').split(/\s+/).filter(w=>w.length>=4 && !STOPWORDS.has(w));
+}
+function agentCorpus(a){
+  if (!a._corpus) a._corpus = keywordsOf([a.name, roomNameOf(a.room), a.tasks.join(' ')].join(' '));
+  return a._corpus;
+}
+function matchScore(a, words){ return words.filter(w=>agentCorpus(a).includes(w)).length; }
+function autoAssignAgent(desc){
+  const words = keywordsOf(desc);
+  let bestScore = 0;
+  AGENTS.forEach(a=>{ const s = matchScore(a, words); if (s > bestScore) bestScore = s; });
+  let candidates = bestScore > 0 ? AGENTS.filter(a=>matchScore(a, words) === bestScore) : [AGENTS.find(x=>x.id==='koor')];
+  candidates.sort((x,y)=> (x.tasks.length - y.tasks.length) || ((x.status==='idle'?0:1) - (y.status==='idle'?0:1)));
+  return candidates[0];
+}
+
+/* ============ BUAT TUGAS BARU (oleh Manager) — otomatis dikoordinasikan ============ */
+let TASK_QUEUE = [];
+let taskSeq = 0;
+function dispatchTask(desc, chosenId){
+  const auto = !chosenId || chosenId === '__auto__';
+  const a = auto ? autoAssignAgent(desc) : AGENTS.find(x=>x.id===chosenId);
+  if (!a) return null;
+  a.tasks.unshift(desc);               // new task goes straight to the top
+  a.currentTask = desc;                 // and becomes what they're doing now
+  if (a.status === 'idle' || a.status === 'waiting') a.status = 'running';
+  const item = { id:'tsk'+(++taskSeq), desc, agentId:a.id, auto, status:'in_progress', createdAt:Date.now(), doneAt:null, docReviews:{} };
+  item.docs = docsForTask(item); // dokumen hasil kerja (modul/exam/data/laporan) terdeteksi dari deskripsi tugas
+  TASK_QUEUE.unshift(item);
+  logActivity(`📥 Tugas baru untuk ${a.name}: "${desc}" ${auto?'(otomatis sesuai job desk)':'(ditugaskan manual)'}`, a.id);
+  const lifeMs = 14000 + Math.random()*16000; // simulasi waktu pengerjaan sampai selesai
+  setTimeout(()=>{
+    item.status = 'done';
+    item.doneAt = Date.now();
+    if (a.currentTask === desc){
+      const idx = a.tasks.indexOf(desc);
+      if (idx > -1) a.tasks.splice(idx, 1);
+      a.currentTask = a.tasks[0];
+      if (!a.onBreak) a.status = a.tasks.length ? 'running' : 'idle';
+    }
+    renderAgents();
+    refreshOpenPanels(a.id);
+    logActivity(`✅ ${a.name} menyelesaikan tugas: "${desc}"`, a.id);
+  }, lifeMs);
+  renderAgents();
+  refreshOpenPanels(a.id);
+  return a;
+}
+function populateTaskAgentSelect(){
+  const sel = document.getElementById('taskAgentSelect');
+  sel.innerHTML = '<option value="__auto__">🤖 Otomatis — AI pilih sesuai job desk</option>' +
+    AGENTS.map(a=>`<option value="${a.id}">${a.name} — ${roomNameOf(a.room)}</option>`).join('');
+}
+function openCreateTask(){
+  populateTaskAgentSelect();
+  document.getElementById('taskDescInput').value = '';
+  document.getElementById('createTaskOverlay').style.display = 'flex';
+}
+function closeCreateTask(){ document.getElementById('createTaskOverlay').style.display = 'none'; }
+document.getElementById('btnCreateTask').onclick = openCreateTask;
+document.getElementById('createTaskClose').onclick = closeCreateTask;
+document.getElementById('createTaskOverlay').addEventListener('click', e=>{
+  if (e.target.id === 'createTaskOverlay') closeCreateTask();
+});
+document.getElementById('taskSubmitBtn').onclick = ()=>{
+  const chosen = document.getElementById('taskAgentSelect').value;
+  const desc = document.getElementById('taskDescInput').value.trim();
+  if (!desc){ alert('Isi dulu deskripsi tugasnya ya.'); return; }
+  const a = dispatchTask(desc, chosen);
+  if (!a) return;
+  closeCreateTask(); // panel kiri/kanan sudah live-update sendiri lewat refreshOpenPanels
+};
+
+/* ============ KOORDINASI: TUGAS DIBERIKAN (kiri) & AKTIVITAS AGENT (kanan) ============ */
+// kedua panel ini selalu tampil permanen di sisi layar (bukan popup lagi);
+// tombol 📋 Koordinasi hanya menyembunyikan/menampilkannya untuk area peta
+// yang lebih luas.
+function toggleSidebars(){
+  document.querySelector('.app').classList.toggle('sidebars-hidden');
+}
+function openAgentFromDashboard(id){
+  openAgentDetail(id);
+}
+document.getElementById('btnDashboard').onclick = toggleSidebars;
+function renderTaskQueue(){
+  const el = document.getElementById('taskQueueList');
+  if (!el) return;
+  if (!TASK_QUEUE.length){
+    el.innerHTML = '<div style="padding:18px 6px;font-size:10.5px;color:var(--muted);text-align:center;">Belum ada tugas yang diberikan.<br>Klik ➕ Tugas untuk mulai.</div>';
+    return;
+  }
+  el.innerHTML = TASK_QUEUE.map(item=>{
+    const a = AGENTS.find(x=>x.id===item.agentId);
+    const label = item.status === 'done' ? 'Selesai' : 'Diproses';
+    return `<div class="taskRow" onclick="openAgentFromDashboard('${item.agentId}')">
+      <div class="dashDot" style="background:${a?a.color:'#888'}"></div>
+      <div class="taskInfo">
+        <div class="taskDesc">${item.desc}</div>
+        <div class="taskMeta">${a?a.name:'-'} · ${item.auto?'otomatis sesuai job desk':'ditugaskan manual'}</div>
+        <div class="taskTime">⏱ ${fmtTime(item.createdAt)}</div>
+      </div>
+      <div class="taskBadge ${item.status}">${label}</div>
+      <button class="taskRowBtn" title="Lihat detail report tugas" onclick="event.stopPropagation();openTaskReport('${item.id}')">👁</button>
+    </div>`;
+  }).join('');
+}
+function renderDashboard(){
+  const stageClass = ['', 'active', 'review', 'done']; // Backlog gets no extra color
+  const rows = AGENTS.map(a=>{
+    const stageIdx = pipelineStageOf(a);
+    return `<div class="dashRow" onclick="openAgentFromDashboard('${a.id}')">
+      <div class="dashDot" style="background:${a.color}"></div>
+      <div class="dashInfo">
+        <div class="dashName">${a.name} <span class="dashRoom">· ${roomNameOf(a.room)}</span></div>
+        <div class="dashTask">${a.currentTask}</div>
+      </div>
+      <div class="dashStage ${stageClass[stageIdx]}">${PIPELINE_STAGES[stageIdx]}</div>
+    </div>`;
+  }).join('');
+  document.getElementById('dashboardList').innerHTML = rows;
+}
+
+/* ============ NOTIFIKASI LIVE & LOG AKTIVITAS ============ */
+// setiap kejadian penting (tugas diberikan/selesai, istirahat/kembali,
+// rename) dicatat di sini — otomatis muncul sebagai notifikasi singkat di
+// atas tabel Aktivitas AI Agent, dan tersimpan lengkap di Log Aktivitas.
+let ACTIVITY_LOG = [];
+let logSeq = 0;
+function fmtTime(ts){
+  if (!ts) return '-';
+  return new Date(ts).toLocaleTimeString('id-ID', {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+}
+function logActivity(text, agentId){
+  const a = agentId ? AGENTS.find(x=>x.id===agentId) : null;
+  const entry = { id:'log'+(++logSeq), ts:Date.now(), text, agentId, color: a?a.color:'#64748b' };
+  ACTIVITY_LOG.unshift(entry);
+  if (ACTIVITY_LOG.length > 100) ACTIVITY_LOG.length = 100;
+  renderNotifFeed();
+  renderActivityLog();
+  if (profileOpen) renderProfileDashboard();
+}
+// panel Notifikasi (di bawah Tugas Diberikan): otomatis ter-render ulang tiap
+// logActivity() dipanggil; hanya notif yang baru masuk yang dianimasikan/disorot.
+let lastNotifSeen = 0;
+function renderNotifFeed(){
+  const el = document.getElementById('notifFeed');
+  if (!el) return;
+  const cnt = document.getElementById('notifCount');
+  if (cnt) cnt.textContent = ACTIVITY_LOG.length;
+  if (!ACTIVITY_LOG.length){
+    el.innerHTML = '<div class="notifEmpty">Belum ada notifikasi.<br>Notifikasi baru muncul otomatis di sini.</div>';
+    return;
+  }
+  const newest = logSeq;
+  el.innerHTML = ACTIVITY_LOG.slice(0, 30).map(e=>{
+    const n = parseInt(e.id.slice(3), 10);
+    return `<div class="notifRow${n > lastNotifSeen ? ' fresh' : ''}">
+      <div class="dashDot" style="background:${e.color};margin-top:3px;"></div>
+      <div>
+        <div class="notifText">${e.text}</div>
+        <div class="notifTime">${fmtTime(e.ts)}</div>
+      </div>
+    </div>`;
+  }).join('');
+  el.scrollTop = 0; // notif terbaru selalu di atas -> langsung terlihat
+  lastNotifSeen = newest;
+}
+function renderActivityLog(){
+  const el = document.getElementById('activityLogList');
+  if (!el) return;
+  if (!ACTIVITY_LOG.length){
+    el.innerHTML = '<div style="padding:18px 6px;font-size:10.5px;color:var(--muted);text-align:center;">Belum ada aktivitas tercatat.</div>';
+    return;
+  }
+  el.innerHTML = ACTIVITY_LOG.map(e=>`
+    <div class="logRow">
+      <div class="logTime">${fmtTime(e.ts)}</div>
+      <div class="logText"><span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${e.color};margin-right:6px;"></span>${e.text}</div>
+    </div>`).join('');
+}
+function openActivityLog(){
+  renderActivityLog();
+  document.getElementById('activityLogOverlay').style.display = 'flex';
+}
+function closeActivityLog(){ document.getElementById('activityLogOverlay').style.display = 'none'; }
+document.getElementById('btnActivityLog').onclick = openActivityLog;
+document.getElementById('activityLogClose').onclick = closeActivityLog;
+document.getElementById('activityLogOverlay').addEventListener('click', e=>{
+  if (e.target.id === 'activityLogOverlay') closeActivityLog();
+});
+
+/* ============ DOKUMEN HASIL KERJA PER TUGAS (pdf/doc/xlsx/ppt) ============ */
+// setiap tugas bisa menghasilkan lebih dari satu dokumen (mis. "buatkan modul
+// training dan exam ..." -> 1 dokumen modul (.ppt) + 1 dokumen exam (.doc)).
+// Jenis file dideteksi dari kata kunci pada tiap klausa deskripsi tugas, dan
+// tiap dokumen punya status review sendiri-sendiri.
+const DOC_TYPE_META = {
+  pdf:{ icon:'📕', label:'PDF', color:'#f06464' },
+  doc:{ icon:'📘', label:'DOC', color:'#5b8cff' },
+  xlsx:{ icon:'📗', label:'XLS', color:'#34d399' },
+  ppt:{ icon:'📙', label:'PPT', color:'#f5b942' },
+};
+const DOC_TYPE_RULES = [
+  { re:/\b(modul|kurikulum|silabus|materi|slide|presentasi)\b/i, type:'ppt' },
+  { re:/\b(exam|ujian|soal|kuis|quiz|test|assessment)\b/i, type:'doc' },
+  { re:/\b(anggaran|budget|matrix|rekap|jadwal|registrasi)\b/i, type:'xlsx' },
+  { re:/\b(laporan|report|ringkasan|dokumen|notulen|evaluasi)\b/i, type:'pdf' },
+];
+function titleCaseWords(str){
+  const cleaned = str.trim().replace(/^(buatkan|buat|membuat|susun|menyusun|siapkan|menyiapkan|review|meninjau)\s+/i, '');
+  return cleaned.split(/\s+/).slice(0, 6).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join('_') || 'Dokumen';
+}
+function docsForTask(item){
+  const clauses = item.desc.split(/\bdan\b/i).map(s=>s.trim()).filter(Boolean);
+  const docs = [];
+  clauses.forEach((clause, i)=>{
+    const rule = DOC_TYPE_RULES.find(r=>r.re.test(clause));
+    const type = rule ? rule.type : (i === 0 ? 'pdf' : null); // klausa pertama selalu dapat dokumen (fallback pdf)
+    if (!type) return;
+    docs.push({ id:`${item.id}-d${i}`, name:`${titleCaseWords(clause)}.${type}`, type, clause });
+  });
+  if (!docs.length){
+    const n = hashNum(item.id);
+    const types = ['pdf','doc','xlsx','ppt'];
+    const type = types[n % types.length];
+    docs.push({ id:item.id+'-d0', name:`Dokumen_${item.id}.${type}`, type, clause:item.desc });
+  }
+  return docs;
+}
+function findTaskDoc(docId){
+  for (const item of TASK_QUEUE){
+    const doc = (item.docs||[]).find(d=>d.id===docId);
+    if (doc) return { item, doc };
+  }
+  return null;
+}
+function renderTaskDocsList(item){
+  const el = document.getElementById('trDocsList');
+  if (!el) return;
+  const docs = item.docs || [];
+  el.innerHTML = docs.map(doc=>{
+    const meta = DOC_TYPE_META[doc.type];
+    const review = (item.docReviews||{})[doc.id];
+    return `<div class="docRow" onclick="openDocViewer('taskdoc','${doc.id}')">
+      <div class="docIcon">${meta.icon}</div>
+      <div class="docInfo">
+        <div class="docName">${doc.name}</div>
+        <div class="docMeta">
+          <span class="docTypeBadge" style="background:${meta.color};color:#06281c;">${meta.label}</span>
+          ${reviewBadge(review)}
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+/* ============ VIEW REPORT DETAIL PER TUGAS ============ */
+function taskReportFor(item){
+  const n = hashNum(item.id);
+  const lines = n % 4;
+  const outputs = ['Draft dokumen','Checklist terisi','Ringkasan temuan','Modul/slide revisi'];
+  const output = outputs[lines];
+  const a = AGENTS.find(x=>x.id===item.agentId);
+  return {
+    output,
+    catatan: item.status === 'done'
+      ? `Tugas diselesaikan sesuai job desk, hasil berupa ${output.toLowerCase()} siap direview.`
+      : `Masih berjalan — estimasi selesai dalam beberapa saat lagi sesuai antrian kerja agent.`,
+    body: [
+      `Tugas <b>"${item.desc}"</b> ditugaskan ${item.auto?'secara otomatis oleh sistem koordinasi sesuai job desk':'secara manual'} kepada <b>${a?a.name:'-'}</b> (${a?roomNameOf(a.room):'-'}), diberikan pukul ${fmtTime(item.createdAt)}.`,
+      `Status saat ini: <b>${item.status==='done'?'Selesai':'Sedang diproses'}</b>. Output yang dihasilkan: ${output}.`,
+      item.status === 'done'
+        ? `Tugas telah diselesaikan pada pukul ${fmtTime(item.doneAt)} dan siap untuk direview oleh Training Manager / Koordinator AI.`
+        : `Tugas masih dalam pengerjaan — hasil akan tersedia setelah agent menyelesaikan antrian kerjanya.`
+    ]
+  };
+}
+function openTaskReport(id){
+  const item = TASK_QUEUE.find(x=>x.id===id);
+  if (!item) return;
+  const a = AGENTS.find(x=>x.id===item.agentId);
+  const rep = taskReportFor(item);
+  document.getElementById('trDesc').textContent = item.desc;
+  document.getElementById('trAgent').textContent = a ? `${a.name} — ${roomNameOf(a.room)}` : '-';
+  document.getElementById('trStatus').innerHTML = `<span class="taskBadge ${item.status}">${item.status==='done'?'Selesai':'Diproses'}</span> ${item.auto?'· otomatis sesuai job desk':'· ditugaskan manual'}`;
+  document.getElementById('trGiven').textContent = fmtTime(item.createdAt);
+  document.getElementById('trDone').textContent = item.doneAt ? fmtTime(item.doneAt) : 'Masih berjalan';
+  const trSummaryEl = document.getElementById('trSummary');
+  trSummaryEl.onclick = ()=> openDocViewer('task', item.id);
+  trSummaryEl.innerHTML = `<div class="rname">📄 ${rep.output}_${item.id}.pdf</div><div class="rdesc" style="margin-top:7px;">${rep.catatan}</div>
+    <div style="margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:6px;">
+      ${reviewBadge(item.review)}
+      <span style="font-size:9px;color:var(--muted);">👁 Klik untuk buka &amp; review</span>
+    </div>`;
+  if (!item.docs) item.docs = docsForTask(item); // jaga-jaga untuk tugas yang dibuat sebelum fitur ini ada
+  renderTaskDocsList(item);
+  document.getElementById('taskReportOverlay').style.display = 'flex';
+}
+function closeTaskReport(){ document.getElementById('taskReportOverlay').style.display = 'none'; }
+document.getElementById('taskReportClose').onclick = closeTaskReport;
+document.getElementById('taskReportOverlay').addEventListener('click', e=>{
+  if (e.target.id === 'taskReportOverlay') closeTaskReport();
+});
+
+/* ============ DOCUMENT VIEWER — buka & review report ============ */
+let docViewerCtx = null; // { kind: 'agent'|'task', id }
+function openDocViewer(kind, id){
+  let title, meta, content, review;
+  if (kind === 'agent'){
+    const a = AGENTS.find(x=>x.id===id);
+    if (!a) return;
+    const rep = reportFor(a);
+    title = rep.name; meta = rep.meta;
+    content = { kind:'pdf', title: rep.name.replace(/\.[a-z]+$/i,'').replace(/_/g,' '), paragraphs: rep.body };
+    review = AGENT_REVIEWS[id];
+  } else if (kind === 'taskdoc'){
+    const found = findTaskDoc(id);
+    if (!found) return;
+    const { item, doc } = found;
+    const a = AGENTS.find(x=>x.id===item.agentId);
+    const typeMeta = DOC_TYPE_META[doc.type];
+    title = doc.name;
+    meta = `${typeMeta.label} · Bagian dari tugas: "${item.desc}"`;
+    content = docContentFor(doc, item, a);
+    review = (item.docReviews||{})[doc.id];
+  } else {
+    const item = TASK_QUEUE.find(x=>x.id===id);
+    if (!item) return;
+    const rep = taskReportFor(item);
+    title = `${rep.output}_${item.id}.pdf`;
+    meta = `Tugas: "${item.desc}"`;
+    content = { kind:'pdf', title: title.replace(/\.[a-z]+$/i,'').replace(/_/g,' '), paragraphs: rep.body };
+    review = item.review;
+  }
+  docViewerCtx = { kind, id };
+  document.getElementById('dvTitle').textContent = title;
+  document.getElementById('dvMeta').textContent = meta;
+  renderDocBody(content);
+  document.getElementById('dvComment').value = (review && review.comment) ? review.comment : '';
+  renderDvReviewStatus(review);
+  document.getElementById('docViewerOverlay').style.display = 'flex';
+}
+/* ---- render isi dokumen sesuai jenis file, seolah dibuka langsung di sistem ---- */
+let dvSlides = [], dvSlideIndex = 0;
+function docContentFor(doc, item, a){
+  const n = hashNum(doc.id);
+  if (doc.type === 'xlsx'){
+    const words = doc.clause.split(/\s+/).filter(w=>w.length>3);
+    const statuses = ['Selesai','Proses','Selesai','Review'];
+    const headers = ['No','Item','Keterangan','Status'];
+    const rows = [1,2,3,4].map(i=>{
+      const w = words.length ? words[(n+i)%words.length] : doc.clause;
+      return [i, `${w.charAt(0).toUpperCase()+w.slice(1)} ${i}`, doc.clause, statuses[(n+i)%statuses.length]];
+    });
+    return { kind:'sheet', headers, rows };
+  }
+  if (doc.type === 'ppt'){
+    const words = doc.clause.split(/\s+/).filter(w=>w.length>3);
+    const slides = [0,1,2].map(i=>({
+      title: i===0 ? titleCaseWords(doc.clause).replace(/_/g,' ') : `Bagian ${i+1}`,
+      bullets: [
+        `Poin pembahasan terkait ${words.length ? words[(n+i)%words.length] : doc.clause}`,
+        `Disusun oleh ${a?a.name:'-'} (${a?roomNameOf(a.room):'-'})`,
+        i === 2 ? 'Penutup & rangkuman' : 'Detail & contoh penerapan'
+      ]
+    }));
+    return { kind:'slides', slides };
+  }
+  const paragraphs = [
+    `Dokumen ini membahas: ${doc.clause}.`,
+    `Disusun oleh <b>${a?a.name:'-'}</b> (${a?roomNameOf(a.room):'-'}) sebagai bagian dari tugas "${item.desc}".`,
+    item.status === 'done' ? 'Status: selesai dan siap direview.' : 'Status: masih dalam proses pengerjaan — isi dapat berubah.'
+  ];
+  return { kind: doc.type === 'doc' ? 'doc' : 'pdf', title: doc.name.replace(/\.[a-z]+$/i,'').replace(/_/g,' '), paragraphs };
+}
+function renderDocBody(content){
+  const el = document.getElementById('dvBody');
+  if (content.kind === 'sheet'){
+    el.innerHTML = `<div class="docSheetWrap"><table class="docSheet"><thead><tr>${content.headers.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${content.rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  } else if (content.kind === 'slides'){
+    dvSlides = content.slides; dvSlideIndex = 0;
+    renderSlideStage();
+  } else {
+    const pageClass = content.kind === 'doc' ? 'docPageDoc' : 'docPagePdf';
+    el.innerHTML = `<div class="${pageClass}"><div class="docPageTitle">${content.title}</div>${content.paragraphs.map(p=>`<p style="margin:0 0 10px;">${p}</p>`).join('')}</div>`;
+  }
+}
+function renderSlideStage(){
+  const el = document.getElementById('dvBody');
+  const s = dvSlides[dvSlideIndex];
+  el.innerHTML = `<div class="docSlideStage">
+      <div class="docSlideTitle">${s.title}</div>
+      <ul class="docSlideBullets">${s.bullets.map(b=>`<li>${b}</li>`).join('')}</ul>
+    </div>
+    <div class="docSlideNav">
+      <button onclick="dvChangeSlide(-1)" ${dvSlideIndex===0?'disabled':''}>‹</button>
+      <span>Slide ${dvSlideIndex+1} / ${dvSlides.length}</span>
+      <button onclick="dvChangeSlide(1)" ${dvSlideIndex===dvSlides.length-1?'disabled':''}>›</button>
+    </div>`;
+}
+function dvChangeSlide(delta){
+  dvSlideIndex = Math.max(0, Math.min(dvSlides.length-1, dvSlideIndex+delta));
+  renderSlideStage();
+}
+function renderDvReviewStatus(review){
+  const el = document.getElementById('dvReviewStatus');
+  if (!review || !review.status){
+    el.innerHTML = reviewBadge(review);
+    return;
+  }
+  el.innerHTML = `${reviewBadge(review)} <span style="font-size:9.5px;color:var(--muted);margin-left:6px;">pada ${fmtTime(review.reviewedAt)}</span>` +
+    (review.comment ? `<div style="margin-top:6px;font-size:11px;color:var(--text);font-style:italic;">"${review.comment}"</div>` : '');
+}
+function submitDocReview(status){
+  if (!docViewerCtx) return;
+  const comment = document.getElementById('dvComment').value.trim();
+  const review = { status, comment, reviewedAt: Date.now() };
+  const { kind, id } = docViewerCtx;
+  let agentForLog = null, docNameForLog = '';
+  if (kind === 'agent'){
+    AGENT_REVIEWS[id] = review;
+    agentForLog = AGENTS.find(x=>x.id===id);
+    docNameForLog = agentForLog ? reportFor(agentForLog).name : '-';
+    if (currentModalAgentId === id) openAgentDetail(id); // refresh badge di modal agent
+  } else if (kind === 'taskdoc'){
+    const found = findTaskDoc(id);
+    if (found){
+      const { item, doc } = found;
+      if (!item.docReviews) item.docReviews = {};
+      item.docReviews[doc.id] = review;
+      agentForLog = AGENTS.find(x=>x.id===item.agentId);
+      docNameForLog = doc.name;
+      openTaskReport(item.id); // refresh daftar dokumen & badge di modal task report
+    }
+  } else {
+    const item = TASK_QUEUE.find(x=>x.id===id);
+    if (item){
+      item.review = review;
+      agentForLog = AGENTS.find(x=>x.id===item.agentId);
+      docNameForLog = `${taskReportFor(item).output}_${item.id}.pdf`;
+      openTaskReport(id); // refresh badge di modal task report
+    }
+  }
+  renderDvReviewStatus(review);
+  const label = status === 'approved' ? 'disetujui' : 'diminta revisi';
+  logActivity(`📝 Report "${docNameForLog}"${agentForLog?` milik ${agentForLog.name}`:''} ${label} oleh Training Manager`, agentForLog ? agentForLog.id : null);
+}
+document.getElementById('dvApproveBtn').onclick = ()=> submitDocReview('approved');
+document.getElementById('dvRevisionBtn').onclick = ()=> submitDocReview('revision');
+function closeDocViewer(){ document.getElementById('docViewerOverlay').style.display = 'none'; }
+document.getElementById('docViewerClose').onclick = closeDocViewer;
+document.getElementById('docViewerOverlay').addEventListener('click', e=>{
+  if (e.target.id === 'docViewerOverlay') closeDocViewer();
+});
+
+/* ============ DASHBOARD PROFIL AI AGENT ============ */
+const AGENT_PROFILES = {
+  lobby1:{ jobdesk:'Garda depan kantor: menyambut tamu & peserta, mengarahkan ke ruangan, dan mencatat kehadiran.', skills:['Customer Service','Resepsionis','Pencatatan Tamu'] },
+  manager:{ jobdesk:'Memimpin divisi Training: menyelaraskan program dengan target bisnis, meninjau anggaran, dan memberi approval akhir.', skills:['Strategi','Budgeting','Approval','Leadership'] },
+  koor:{ jobdesk:'Mengoordinasi seluruh agent: membagi tugas sesuai job desk, memantau status tim, dan menyiapkan ringkasan harian.', skills:['Koordinasi Tim','Delegasi Tugas','Monitoring','Reporting'] },
+  lnd1:{ jobdesk:'Menentukan strategi pelatihan dan menyusun anggaran training untuk seluruh program L&D.', skills:['Strategi L&D','Budgeting','Needs Analysis'] },
+  lnd2:{ jobdesk:'Merancang kurikulum dan menyusun modul pembelajaran (leadership & program inti).', skills:['Kurikulum','Modul Training','Instructional Design'] },
+  lnd3:{ jobdesk:'Menyusun silabus onboarding dan mendesain slide materi pembelajaran.', skills:['Silabus','Desain Slide','Onboarding'] },
+  lnd4:{ jobdesk:'Menyiapkan dan memandu sesi fasilitasi, termasuk ice-breaker peserta.', skills:['Fasilitasi','Public Speaking','Ice-breaking'] },
+  lnd5:{ jobdesk:'Menjadwalkan sesi batch, registrasi peserta, dan mengurus administrasi pelatihan.', skills:['Penjadwalan','Registrasi','Administrasi'] },
+  lnd6:{ jobdesk:'Mengukur efektivitas training dan menyusun training matrix berbasis data.', skills:['Analisis Data','Evaluasi Training','Training Matrix'] },
+  tp1:{ jobdesk:'Master of Training (MOT) / Project Lead: mengarahkan jalannya pelatihan dan mengambil keputusan utama program.', skills:['Project Lead','Pengambilan Keputusan','Manajemen Acara'] },
+  tp2:{ jobdesk:'Membantu fasilitasi sesi dan menjaga time-keeping jalannya acara.', skills:['Co-Fasilitasi','Time Keeping','Dukungan Sesi'] },
+  tp3:{ jobdesk:'Memantau dinamika kelompok dan menilai capaian peserta selama pelatihan.', skills:['Observasi','Asesmen Peserta','Pelaporan'] },
+  tp4:{ jobdesk:'Mengurus perlengkapan, konsumsi, dan pengecekan teknis ruangan/platform.', skills:['Logistik','Teknis Ruangan','Operasional'] },
+};
+const PROFILE_FILTERS = [
+  { id:'all', label:'Semua' },
+  { id:'lantai2', label:'Lantai 2 · Manajemen', rooms:['manager','koor'] },
+  { id:'lnd', label:'Dev & L&D', rooms:['lnd'] },
+  { id:'pelaksana', label:'Tim Pelaksana', rooms:['pelaksana'] },
+  { id:'lobby', label:'Lobby', rooms:['lobby'] },
+];
+let profileOpen = false, profileFilter = 'all', profileSelected = null;
+function escHtml(s){ return String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function initialsOf(name){
+  const parts = name.replace(/[^A-Za-z0-9&\s]/g,' ').trim().split(/\s+/);
+  return ((parts[0]||'?')[0] + (parts[1] ? parts[1][0] : '')).toUpperCase();
+}
+function profileStatsFor(a){
+  const n = hashNum(a.id);
+  const myTasks = TASK_QUEUE.filter(t=>t.agentId===a.id);
+  const doneNow = myTasks.filter(t=>t.status==='done').length;
+  let approved = 0, revision = 0;
+  const tally = r => { if (r && r.status === 'approved') approved++; else if (r && r.status === 'revision') revision++; };
+  tally(AGENT_REVIEWS[a.id]);
+  myTasks.forEach(t=>{ tally(t.review); Object.values(t.docReviews||{}).forEach(tally); });
+  const clamp = (v,lo,hi)=>Math.max(lo, Math.min(hi, v));
+  const workload = clamp(a.tasks.length*22 + (a.status==='running'?18:(a.status==='waiting'?10:0)), 0, 100);
+  return {
+    done: 2 + (n % 5) + doneNow,
+    active: a.tasks.length,
+    quality: clamp(80 + (n % 16) + approved*2 - revision*4, 50, 99),
+    ontime: 85 + ((n>>3) % 15),
+    workload, approved, revision,
+    assigned: myTasks.length
+  };
+}
+function meterRow(label, val, color){
+  return `<div class="pfMeter"><span class="lbl">${label}</span><span class="bar"><i style="width:${val}%;background:${color}"></i></span><span class="val">${val}%</span></div>`;
+}
+function renderProfileDashboard(){
+  const el = document.getElementById('profileBody');
+  if (!el) return;
+  if (profileSelected){ renderProfileDetail(el); return; }
+  const f = PROFILE_FILTERS.find(x=>x.id===profileFilter) || PROFILE_FILTERS[0];
+  const list = AGENTS.filter(a=> !f.rooms || f.rooms.includes(a.room));
+  const count = s => AGENTS.filter(a=>a.status===s).length;
+  const totalDone = AGENTS.reduce((s,a)=>s+profileStatsFor(a).done, 0);
+  const avgQ = Math.round(AGENTS.reduce((s,a)=>s+profileStatsFor(a).quality, 0) / AGENTS.length);
+  const stats = [
+    [AGENTS.length,'Total AI Agent'],
+    [count('running'),'Sedang bekerja'],
+    [count('waiting'),'Menunggu review'],
+    [count('idle')+count('break'),'Idle / istirahat'],
+    [totalDone,'Tugas selesai'],
+    [avgQ+'%','Rata-rata kualitas'],
+  ];
+  const cards = list.map(a=>{
+    const p = AGENT_PROFILES[a.id] || { jobdesk:'', skills:[] };
+    const s = profileStatsFor(a);
+    return `<div class="pfCard" onclick="openProfileDetail('${a.id}')">
+      <div class="pfCardTop">
+        <div class="pfAvatar" style="background:${a.color}">${escHtml(initialsOf(a.name))}<span class="statusdot ${a.status}"></span></div>
+        <div style="min-width:0;"><div class="pfName">${escHtml(a.name)}</div><div class="pfRole">${escHtml(roomNameOf(a.room))}</div></div>
+      </div>
+      <div class="pfDesk">${escHtml(p.jobdesk)}</div>
+      <div class="pfTags">${p.skills.map(k=>`<span class="pfTag">${escHtml(k)}</span>`).join('')}</div>
+      <div class="pfMeters">
+        ${meterRow('Kualitas', s.quality, 'var(--good)')}
+        ${meterRow('Tepat waktu', s.ontime, '#5b8cff')}
+        ${meterRow('Beban kerja', s.workload, s.workload>75?'var(--warn)':'#b06bf0')}
+      </div>
+    </div>`;
+  }).join('');
+  el.innerHTML = `
+    <div class="pfStats">${stats.map(([n,l])=>`<div class="pfStat"><div class="n">${n}</div><div class="l">${l}</div></div>`).join('')}</div>
+    <div class="pfFilters">${PROFILE_FILTERS.map(x=>`<button class="pfChip ${x.id===profileFilter?'active':''}" onclick="setProfileFilter('${x.id}')">${x.label}</button>`).join('')}</div>
+    <div class="pfGrid">${cards}</div>`;
+}
+function renderProfileDetail(el){
+  const a = AGENTS.find(x=>x.id===profileSelected);
+  if (!a){ profileSelected = null; renderProfileDashboard(); return; }
+  const p = AGENT_PROFILES[a.id] || { jobdesk:'', skills:[] };
+  const s = profileStatsFor(a);
+  const stage = PIPELINE_STAGES[pipelineStageOf(a)];
+  const events = ACTIVITY_LOG.filter(e=>e.agentId===a.id).slice(0,6);
+  const myTasks = TASK_QUEUE.filter(t=>t.agentId===a.id).slice(0,4);
+  el.innerHTML = `
+    <button class="pfBack" onclick="closeProfileDetail()">← Semua agent</button>
+    <div class="pfDetailHead">
+      <div class="pfAvatar lg" style="background:${a.color}">${escHtml(initialsOf(a.name))}<span class="statusdot ${a.status}" style="width:14px;height:14px;"></span></div>
+      <div style="min-width:0;">
+        <div style="font-size:16px;font-weight:700;color:var(--text);">${escHtml(a.name)}</div>
+        <div style="font-size:11px;color:var(--muted);margin-top:2px;">${escHtml(roomNameOf(a.room))} · ${STATUS_LABEL[a.status]||a.status}</div>
+        <div class="pfTags" style="margin:7px 0 0;">${p.skills.map(k=>`<span class="pfTag">${escHtml(k)}</span>`).join('')}</div>
+      </div>
+    </div>
+    <div class="pfStats">
+      <div class="pfStat"><div class="n">${s.done}</div><div class="l">Tugas selesai</div></div>
+      <div class="pfStat"><div class="n">${s.active}</div><div class="l">Tugas di antrian</div></div>
+      <div class="pfStat"><div class="n">${s.approved}</div><div class="l">Dokumen disetujui</div></div>
+      <div class="pfStat"><div class="n">${s.revision}</div><div class="l">Minta revisi</div></div>
+      <div class="pfStat"><div class="n">${stage}</div><div class="l">Tahap pipeline</div></div>
+    </div>
+    <div class="pfDetailCols">
+      <div>
+        <div class="pfBox"><h4>Job Desk</h4><div style="font-size:11.5px;line-height:1.5;color:var(--text);">${escHtml(p.jobdesk)}</div></div>
+        <div class="pfBox"><h4>Performa</h4><div class="pfMeters">
+          ${meterRow('Kualitas', s.quality, 'var(--good)')}
+          ${meterRow('Tepat waktu', s.ontime, '#5b8cff')}
+          ${meterRow('Beban kerja', s.workload, s.workload>75?'var(--warn)':'#b06bf0')}
+        </div></div>
+        <div class="pfBox"><h4>Tugas Kerja Saat Ini</h4><ul>${a.tasks.map(t=>`<li>${escHtml(t)}${t===a.currentTask?' <b style="color:var(--good)">— sedang dikerjakan</b>':''}</li>`).join('') || '<li>Belum ada tugas</li>'}</ul></div>
+      </div>
+      <div>
+        <div class="pfBox"><h4>Tugas yang Diberikan Manager</h4>${myTasks.length ? myTasks.map(t=>`<div class="ev"><span class="t">${t.status==='done'?'Selesai':'Diproses'}</span><span>${escHtml(t.desc)}</span></div>`).join('') : '<div style="font-size:10.5px;color:var(--muted);">Belum ada tugas yang diberikan lewat ➕ Tugas.</div>'}</div>
+        <div class="pfBox"><h4>Aktivitas Terbaru</h4>${events.length ? events.map(e=>`<div class="ev"><span class="t">${fmtTime(e.ts)}</span><span>${escHtml(e.text)}</span></div>`).join('') : '<div style="font-size:10.5px;color:var(--muted);">Belum ada aktivitas tercatat untuk agent ini.</div>'}</div>
+      </div>
+    </div>
+    <div class="pfActions">
+      <button class="primary" onclick="profileOpenTaskDetail('${a.id}')">📋 Detail Tugas &amp; Report</button>
+      <button onclick="profileRename('${a.id}')">✏️ Ganti Nama</button>
+    </div>`;
+}
+function setProfileFilter(id){ profileFilter = id; renderProfileDashboard(); }
+function openProfileDetail(id){ profileSelected = id; renderProfileDashboard(); document.querySelector('#profileOverlay .modalCard').scrollTop = 0; }
+function closeProfileDetail(){ profileSelected = null; renderProfileDashboard(); }
+function profileOpenTaskDetail(id){ closeProfile(); openAgentDetail(id); }
+function profileRename(id){ renameAgent(id); renderProfileDashboard(); }
+function openProfile(){ profileOpen = true; profileSelected = null; renderProfileDashboard(); document.getElementById('profileOverlay').style.display = 'flex'; }
+function closeProfile(){ profileOpen = false; document.getElementById('profileOverlay').style.display = 'none'; }
+document.getElementById('btnProfile').onclick = openProfile;
+document.getElementById('profileClose').onclick = closeProfile;
+document.getElementById('profileOverlay').addEventListener('click', e=>{
+  if (e.target.id === 'profileOverlay') closeProfile();
+});
+
+/* ============ SIMULATION / MOVEMENT ============ */
+function clamp(v,min,max){ return Math.max(min, Math.min(max, v)); }
+
+const WALK_SPEED = 48; // screen px per second - calm, realistic pace
+function moveStep(a, x, y, cb){
+  const el = document.getElementById('lego-'+a.id);
+  const dx = x - a.pos.x, dy = y - a.pos.y;
+  const dist = Math.sqrt(dx*dx + dy*dy);
+  const dur = dist < 2 ? 0 : clamp(dist / WALK_SPEED, 0.7, 6);
+  a.pos = { x, y };
+  if (el){
+    el.style.transition = dur ? `left ${dur}s linear, top ${dur}s linear` : 'none';
+    el.style.left = x + 'px'; el.style.top = y + 'px';
+  }
+  if (dur <= 0) { cb && cb(); } else { setTimeout(()=>cb && cb(), dur*1000); }
+}
+function walkPath(a, points, onDone){
+  let i = 0;
+  (function next(){
+    if (i >= points.length){ onDone && onDone(); return; }
+    const p = points[i++];
+    moveStep(a, p.x, p.y, next);
+  })();
+}
+function doorPos(roomId, elev){ const d = DOORS[roomId]; return project(d.gx, d.gy, 2 + (elev||0)); }
+
+/* builds a waypoint list that actually follows the corridor network above,
+   instead of cutting straight across whatever room happens to be in between */
+function buildWalkPath(fromRoom, toRoom){
+  const dFrom = DOORS[fromRoom], dTo = DOORS[toRoom];
+  const aFrom = anchorPoint(fromRoom), aTo = anchorPoint(toRoom);
+  const lineFrom = corridorLineOf(fromRoom), lineTo = corridorLineOf(toRoom);
+  const raw = [
+    { gx:dFrom.gx, gy:dFrom.gy },
+    { gx:aFrom.gx, gy:aFrom.gy },
+  ];
+  if (lineFrom !== lineTo){
+    if (lineFrom !== 'spine') raw.push({ gx:aFrom.gx, gy:CORRIDOR.spineY });
+    if (lineTo   !== 'spine') raw.push({ gx:aTo.gx,   gy:CORRIDOR.spineY });
+  }
+  raw.push({ gx:aTo.gx, gy:aTo.gy });
+  raw.push({ gx:dTo.gx, gy:dTo.gy });
+  const pts = [];
+  raw.forEach(p=>{
+    const last = pts[pts.length-1];
+    if (last && Math.abs(last.gx-p.gx)<0.05 && Math.abs(last.gy-p.gy)<0.05) return;
+    pts.push(p);
+  });
+  return pts.map(p=>project(p.gx, p.gy, 2));
+}
+
+function nudge(){
+  // small in-place shuffle at the desk - short hop, not a corridor walk
+  const pool = AGENTS.filter(a => !a.onBreak);
+  const a = pool[Math.floor(Math.random()*pool.length)];
+  const target = { x: a.seatPos.x + (Math.random()*16-8), y: a.seatPos.y + (Math.random()*10-5) };
+  if (Math.random() < 0.5){
+    a.currentTask = a.tasks[Math.floor(Math.random()*a.tasks.length)];
+    renderAgents();
+    refreshOpenPanels(a.id);
+  }
+  moveStep(a, target.x, target.y);
+}
+
+function sendOnBreak(){
+  // only ground-floor operational agents walk the corridor to common areas
+  const candidates = AGENTS.filter(a => !a.onBreak && !a.floor2 && a.status !== 'waiting');
+  if (!candidates.length) return;
+  const a = candidates[Math.floor(Math.random()*candidates.length)];
+  const areaId = COMMON_AREAS[Math.floor(Math.random()*COMMON_AREAS.length)];
+  const area = ROOMS1.find(r=>r.id===areaId);
+  const destSeat = project(area.c + 1 + Math.random()*(area.w-2), area.r + 1 + Math.random()*(area.h-2), 2);
+
+  a.onBreak = true;
+  a.prevStatus = a.status;
+  a.status = 'break';
+  a.currentTask = 'Berjalan ke ' + area.name;
+  renderAgents();
+  refreshOpenPanels(a.id);
+  logActivity(`🚶 ${a.name} menuju ${area.name} untuk istirahat`, a.id);
+
+  const outPath = buildWalkPath(a.room, areaId).concat([destSeat]);
+
+  walkPath(a, outPath, () => {
+    a.currentTask = 'Istirahat di ' + area.name;
+    renderAgents();
+    refreshOpenPanels(a.id);
+    setTimeout(()=>{
+      a.currentTask = 'Kembali ke meja';
+      renderAgents();
+      refreshOpenPanels(a.id);
+      const backPath = buildWalkPath(areaId, a.room).concat([a.seatPos]);
+      walkPath(a, backPath, () => {
+        a.onBreak = false;
+        a.status = a.prevStatus;
+        a.currentTask = a.tasks[0];
+        renderAgents();
+        refreshOpenPanels(a.id);
+        logActivity(`🔙 ${a.name} kembali bekerja`, a.id);
+      });
+    }, 6000 + Math.random()*3000);
+  });
+}
+
+let lastTrainingOcc = 9;
+function simulateTrainingSeats(){
+  lastTrainingOcc = 9 + Math.floor(Math.random()*7);
+  renderTrainingSeats(lastTrainingOcc);
+}
+
+/* ============ PAN & ZOOM ============ */
+let scale = 0.88, panX = 40, panY = 10;
+const viewport = document.getElementById('viewport');
+const world = document.getElementById('world');
+function applyTransform(){ world.style.transform = `translate(${panX}px,${panY}px) scale(${scale})`; }
+let dragging=false,lastX=0,lastY=0;
+viewport.addEventListener('pointerdown', e=>{ dragging=true; lastX=e.clientX; lastY=e.clientY; viewport.classList.add('dragging'); viewport.setPointerCapture(e.pointerId); });
+viewport.addEventListener('pointermove', e=>{ if(!dragging) return; panX += (e.clientX-lastX); panY += (e.clientY-lastY); lastX=e.clientX; lastY=e.clientY; applyTransform(); });
+['pointerup','pointercancel','pointerleave'].forEach(ev=> viewport.addEventListener(ev, ()=>{ dragging=false; viewport.classList.remove('dragging'); }));
+viewport.addEventListener('wheel', e=>{ e.preventDefault(); scale = clamp(scale + (e.deltaY>0?-0.08:0.08), 0.3, 1.8); applyTransform(); }, { passive:false });
+document.getElementById('zoomIn').onclick = ()=>{ scale=clamp(scale+0.12,0.3,1.8); applyTransform(); };
+document.getElementById('zoomOut').onclick = ()=>{ scale=clamp(scale-0.12,0.3,1.8); applyTransform(); };
+document.getElementById('zoomReset').onclick = ()=>{ scale=0.88; panX=40; panY=10; applyTransform(); };
+function rotateView(dir){
+  rotIndex = (rotIndex + dir + 4) % 4;
+  buildScene();
+  buildDecor();
+  buildLabels();
+  TRAINING_SEATS = buildTrainingSeats();
+  recomputeAgentPositions();
+  renderAgents();
+  renderTrainingSeats(lastTrainingOcc);
+}
+document.getElementById('rotateLeft').onclick = ()=> rotateView(-1);
+document.getElementById('rotateRight').onclick = ()=> rotateView(1);
+
+/* ============ INIT ============ */
+function init(){
+  world.innerHTML = '<svg id="world-svg" width="1200" height="760" viewBox="0 0 1200 760"></svg>';
+  buildScene();
+  buildDecor();
+  buildLabels();
+  TRAINING_SEATS = buildTrainingSeats();
+  renderAgents();
+  renderDashboard();
+  renderTaskQueue();
+  renderNotifFeed();
+  simulateTrainingSeats();
+  applyTransform();
+  setInterval(nudge, 2600);
+  setInterval(sendOnBreak, 9000);
+  setInterval(simulateTrainingSeats, 6000);
+}
+init();
+</script>
+</body>
+</html>
