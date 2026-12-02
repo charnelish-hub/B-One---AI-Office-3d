@@ -24,11 +24,11 @@
   .controls button.wide{width:auto;padding:0 10px;font-size:11px;font-weight:600;white-space:nowrap;}
   .controlsDivider{display:inline-block;width:1px;height:18px;background:var(--border);margin:0 2px;}
 
-  .viewport{position:relative;flex:1;overflow:hidden;cursor:grab;background:radial-gradient(ellipse at 50% 10%, #171e30 0%, #0a0d14 72%);}
+  .viewport{position:relative;flex:1;overflow:hidden;cursor:grab;background:radial-gradient(ellipse at 50% 30%, #f7f1e6 0%, #e9dfcc 75%);}
   .viewport.dragging{cursor:grabbing;}
   #world{position:absolute;top:0;left:0;transform-origin:0 0;}
   #world svg{position:absolute;top:0;left:0;overflow:visible;}
-  .roomLabel{position:absolute;transform:translate(-50%,-100%);font-size:9px;font-weight:700;color:#fff;background:rgba(10,14,22,.6);padding:2px 7px;border-radius:999px;white-space:nowrap;pointer-events:none;}
+  .roomLabel{position:absolute;transform:translate(-50%,-100%);font-size:9px;font-weight:700;color:#4a3f2e;background:rgba(255,255,255,.82);box-shadow:0 1px 4px rgba(80,60,30,.25);padding:2px 7px;border-radius:999px;white-space:nowrap;pointer-events:none;}
   .roomCap{position:absolute;transform:translate(-50%,0);font-size:8px;font-weight:600;color:#fff;background:rgba(0,0,0,.4);padding:1px 5px;border-radius:999px;pointer-events:none;}
   .floorTag{position:absolute;transform:translate(-50%,-100%);font-size:8px;font-weight:700;color:#0b0e16;background:#ffd166;padding:1px 5px;border-radius:5px;pointer-events:none;}
 
@@ -434,13 +434,27 @@ function box3d(c1,r1,c2,r2,z0,h,colors){
 }
 function dropShadow(c,r,rx,ry,z0){
   const p = project(c,r,(z0||0)+0.5);
-  return `<ellipse cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" rx="${rx}" ry="${ry}" fill="#000" opacity="0.16"/>`;
+  return `<ellipse cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" rx="${rx}" ry="${ry}" fill="#5a4630" opacity="0.18"/>`;
 }
 function wallQuad(c1,r1,c2,r2,z0,h,fill,opacity){
   const p1=project(c1,r1,z0), p2=project(c2,r2,z0), p3=project(c2,r2,z0+h), p4=project(c1,r1,z0+h);
   return poly([p1,p2,p3,p4], fill, `opacity="${opacity}"`);
 }
+function mixHex(a,b,t){
+  const p=h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16));
+  const x=p(a),y=p(b);
+  return '#'+x.map((v,i)=>Math.round(v+(y[i]-v)*t).toString(16).padStart(2,'0')).join('');
+}
 function floorFill(c0,r0,w,h,z,colA,colB){
+  let out='';
+  colA = mixHex(colA,'#e8c99a',0.55); colB = mixHex(colB,'#dcbb88',0.55); // warm wood tint over pastel
+  for(let r=0;r<h;r++) for(let c=0;c<w;c++){
+    const N=project(c0+c,r0+r,z), E=project(c0+c+1,r0+r,z), S=project(c0+c+1,r0+r+1,z), W=project(c0+c,r0+r+1,z);
+    out += poly([N,E,S,W], r%2===0 ? colA : colB, 'stroke="rgba(120,80,40,.18)" stroke-width=".6"');
+  }
+  return out;
+}
+function floorFillOld(c0,r0,w,h,z,colA,colB){
   let out='';
   for(let r=0;r<h;r++) for(let c=0;c<w;c++){
     const N=project(c0+c,r0+r,z), E=project(c0+c+1,r0+r,z), S=project(c0+c+1,r0+r+1,z), W=project(c0+c,r0+r+1,z);
@@ -452,15 +466,15 @@ function wallsAround(rm,z0){
   // glass partition "sekat" with aluminum-look frame mullions + top/bottom rails,
   // like the office-partition reference image
   let out='';
-  const frame = '#3c4760';
+  const frame = '#f4f1ea';
   const edges = [
-    { c1:rm.c, r1:rm.r, c2:rm.c+rm.w, r2:rm.r, op:0.17 },
-    { c1:rm.c, r1:rm.r+rm.h, c2:rm.c+rm.w, r2:rm.r+rm.h, op:0.17 },
-    { c1:rm.c, r1:rm.r, c2:rm.c, r2:rm.r+rm.h, op:0.23 },
-    { c1:rm.c+rm.w, r1:rm.r, c2:rm.c+rm.w, r2:rm.r+rm.h, op:0.23 },
+    { c1:rm.c, r1:rm.r, c2:rm.c+rm.w, r2:rm.r, op:0.30 },
+    { c1:rm.c, r1:rm.r+rm.h, c2:rm.c+rm.w, r2:rm.r+rm.h, op:0.30 },
+    { c1:rm.c, r1:rm.r, c2:rm.c, r2:rm.r+rm.h, op:0.38 },
+    { c1:rm.c+rm.w, r1:rm.r, c2:rm.c+rm.w, r2:rm.r+rm.h, op:0.38 },
   ];
   edges.forEach(e=>{
-    out += wallQuad(e.c1,e.r1,e.c2,e.r2,z0,42,'#dce8ff',e.op);
+    out += wallQuad(e.c1,e.r1,e.c2,e.r2,z0,42,'#cfe6f2',e.op);
     out += wallQuad(e.c1,e.r1,e.c2,e.r2,z0,3,frame,0.85);
     out += wallQuad(e.c1,e.r1,e.c2,e.r2,z0+39,3,frame,0.85);
     const horizontal = (e.r1===e.r2);
@@ -578,7 +592,14 @@ function buildScene(){
   let svg = '';
 
   /* --- floor 1 --- */
-  svg += floorFill(PATH1.c, PATH1.r, PATH1.w, PATH1.h, 0, '#9aa0ad', '#8f95a2'); // corridor/walkway base
+  function slab(p,z,th){
+    const a=project(p.c-0.5,p.r-0.5,z), b=project(p.c+p.w+0.5,p.r-0.5,z), c2=project(p.c+p.w+0.5,p.r+p.h+0.5,z), d=project(p.c-0.5,p.r+p.h+0.5,z);
+    const dn=q=>({x:q.x,y:q.y+th});
+    return poly([d,c2,dn(c2),dn(d)],'#d9ccb0')+poly([c2,b,dn(b),dn(c2)],'#e8dcc2')+poly([a,b,c2,d],'#f3ead6','stroke="#fff" stroke-width="1.5"');
+  }
+  svg += slab(PATH1,-1,14);
+  svg += slab(PATH2,FLOOR2_BASE-1,10);
+  svg += floorFill(PATH1.c, PATH1.r, PATH1.w, PATH1.h, 0, '#d8b88a', '#cfae80'); // corridor wood
   ROOMS1.forEach(rm=> svg += floorFill(rm.c, rm.r, rm.w, rm.h, 0, rm.floor, rm.floor2));
   ROOMS1.forEach(rm=> svg += wallsAround(rm, 0));
 
@@ -586,7 +607,7 @@ function buildScene(){
      later are not hidden underneath them). PATH2 now starts at the meeting
      room's left edge, so the floor is back everywhere on floor 2 except the
      stretch left of the meeting room, which has no room on it. --- */
-  svg += floorFill(PATH2.c, PATH2.r, PATH2.w, PATH2.h, FLOOR2_BASE, '#b7bdc9', '#aab0bd');
+  svg += floorFill(PATH2.c, PATH2.r, PATH2.w, PATH2.h, FLOOR2_BASE, '#d8b88a', '#cfae80');
   ROOMS2.forEach(rm=> svg += floorFill(rm.c, rm.r, rm.w, rm.h, FLOOR2_BASE, rm.floor, rm.floor2));
   ROOMS2.forEach(rm=> svg += wallsAround(rm, FLOOR2_BASE));
 
@@ -650,7 +671,10 @@ function buildScene(){
   // lobby's receptionist already has a custom reception desk below, so it's excluded here
   AGENTS.filter(a=>a.room!=='lobby').forEach(a=>{
     const gx=a.g.gx, gy=a.g.gy, elev=a.g.elev;
+    svg += dropShadow(gx,gy,24,10,elev);
     svg += box3d(gx-0.32, gy-0.32, gx+0.32, gy+0.32, elev, 18, deskWhite);
+    svg += box3d(gx-0.14, gy-0.04, gx+0.14, gy+0.04, elev+18, 11, screenDark);
+    svg += box3d(gx-0.12, gy+0.1, gx+0.12, gy+0.2, elev+18, 1.5, {top:'#cfd4da',left:'#aab0b8',right:'#bcc1c8'});
     const off = chairOffset(a.dir);
     const cx = gx + off.dc, cy = gy + off.dr;
     if (off.dc === 0){ // N/S: chair wider in c than r
