@@ -30,6 +30,8 @@
   .editPanel .epPad button{padding:0;font-size:14px;}
   .editPanel .epRow{display:flex;gap:6px;margin-top:6px;}
   .editPanel .epRow button{flex:1;}
+  .froom.sel{filter:drop-shadow(0 0 3px #00b4ff);}
+  .editing .froom{cursor:pointer;}
   #btnEdit.on{background:#ffb703;color:#2a1c00;border-color:#ffb703;}
   *{box-sizing:border-box;}
   body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif;height:100vh;overflow:hidden;}
@@ -266,7 +268,9 @@
           <button data-mv="-1,0" title="Geser ke kiri">◀</button><button id="epRot" title="Putar 90° (R)">⟳</button><button data-mv="1,0" title="Geser ke kanan">▶</button>
           <span></span><button data-mv="0,1" title="Geser ke bawah">▼</button><span></span>
         </div>
-        <div class="epRow"><button id="epResetItem">Reset item</button><button id="epResetAll">Reset semua</button></div>
+        <div class="epRow"><button id="epDel" title="Hapus item terpilih">🗑 Hapus</button><button id="epResetItem">Reset item</button><button id="epResetAll">Reset semua</button></div>
+        <div class="epHint" style="margin:8px 0 4px;">Tambah item baru:</div>
+        <div class="epRow" style="margin-top:0;"><select id="addType" style="flex:1;"></select><button id="epAdd" style="flex:0 0 auto;">＋ Tambah</button></div>
         <div class="epHint" style="margin-bottom:0;">Panah keyboard = geser (Shift = jauh), R = putar, Esc = batal pilih. Tersimpan otomatis.</div>
       </div>
       <div class="legend">
@@ -511,8 +515,9 @@ function floorFill(c0,r0,w,h,z,colA,colB){
   let out='';
   const T = THM();
   if (T.tint>0){ colA = mixHex(colA,T.tintA,T.tint); colB = mixHex(colB,T.tintB,T.tint); }
-  for(let r=0;r<h;r++) for(let c=0;c<w;c++){
-    const N=project(c0+c,r0+r,z), E=project(c0+c+1,r0+r,z), S=project(c0+c+1,r0+r+1,z), W=project(c0+c,r0+r+1,z);
+  for(let r=0;r<h-1e-6;r++) for(let c=0;c<w-1e-6;c++){
+    const cw = Math.min(1,w-c), rh = Math.min(1,h-r);
+    const N=project(c0+c,r0+r,z), E=project(c0+c+cw,r0+r,z), S=project(c0+c+cw,r0+r+rh,z), W=project(c0+c,r0+r+rh,z);
     out += T.tint>0 ? poly([N,E,S,W], r%2===0 ? colA : colB, `stroke="${T.stroke}" stroke-width=".6"`) : poly([N,E,S,W], (c+r)%2===0 ? colA : colB);
   }
   return out;
@@ -692,14 +697,22 @@ function recomputeAgentPositions(){
 }
 /* ============ LAYOUT (furnitur & pintu bisa digeser/diputar) ============ */
 const ITEM_REG = [];
-let LAYOUT = { items:{}, doors:{} };
-try { const j = JSON.parse(localStorage.getItem('boc-office-layout')||'null'); if (j && j.items) LAYOUT = { items:j.items, doors:j.doors||{} }; } catch(e){}
+let LAYOUT = { items:{}, doors:{}, rooms:{}, custom:[], seq:0 };
+try { const j = JSON.parse(localStorage.getItem('boc-office-layout')||'null'); if (j && j.items) LAYOUT = { items:j.items, doors:j.doors||{}, rooms:j.rooms||{}, custom:j.custom||[], seq:j.seq||0 }; } catch(e){}
+const ROOMS0 = {}; [...ROOMS1, ...ROOMS2].forEach(r=>{ ROOMS0[r.id] = { w:r.w, h:r.h }; });
+const PATH0 = { 1:{ w:PATH1.w, h:PATH1.h }, 2:{ w:PATH2.w, h:PATH2.h } };
+const CUSTOM_TYPES = [
+  { id:'desk', label:'Meja kerja + kursi' }, { id:'chair', label:'Kursi' }, { id:'sofa', label:'Sofa' },
+  { id:'coffee', label:'Meja kopi' }, { id:'round', label:'Meja bulat + 2 kursi' }, { id:'plant', label:'Tanaman' },
+  { id:'shelf', label:'Rak buku' }, { id:'cabinet', label:'Lemari' }, { id:'whiteboard', label:'Papan tulis' },
+  { id:'tv', label:'TV berdiri' }, { id:'beanbag', label:'Beanbag' }, { id:'speaker', label:'Speaker' },
+];
+function roomById(id){ return ROOMS1.find(r=>r.id===id) || ROOMS2.find(r=>r.id===id); }
 const DOORS0 = JSON.parse(JSON.stringify(DOORS)), DOORS20 = JSON.parse(JSON.stringify(DOORS2));
 function applyDoorLayout(){
   Object.keys(DOORS).forEach(k=>{ Object.assign(DOORS[k], DOORS0[k], LAYOUT.doors['d1:'+k]||{}); });
   Object.keys(DOORS2).forEach(k=>{ Object.assign(DOORS2[k], DOORS20[k], LAYOUT.doors['d2:'+k]||{}); });
 }
-applyDoorLayout();
 const DIR_ORDER = ['N','E','S','W'];
 function rotDir(d, n){ return DIR_ORDER[(DIR_ORDER.indexOf(d||'S') + (n|0) + 400) % 4]; }
 function layoutPoint(st, cx, cy, c, r){
@@ -720,7 +733,24 @@ function applyAgentLayout(){
     a.dir = rotDir(a.dir0, st.rot);
   });
 }
-applyAgentLayout();
+function applyRoomLayout(){
+  [...ROOMS1, ...ROOMS2].forEach(rm=>{
+    const o = LAYOUT.rooms[rm.id] || {};
+    rm.w = Math.max(1.5, ROOMS0[rm.id].w + (o.dw||0)); rm.h = Math.max(1.5, ROOMS0[rm.id].h + (o.dh||0));
+  });
+  const fix = (DD, RR)=> Object.keys(DD).forEach(k=>{
+    const d = DD[k], rm = RR.find(r=>r.id===k); if (!rm) return;
+    if (d.edge==='right') d.gx = rm.c + rm.w;
+    if (d.edge==='bottom') d.gy = rm.r + rm.h;
+    const lim = (v,lo,hi)=> Math.max(lo, Math.min(hi, v));
+    if (d.edge==='top' || d.edge==='bottom') d.gx = lim(d.gx, rm.c+0.6, rm.c+rm.w-0.6); else d.gy = lim(d.gy, rm.r+0.6, rm.r+rm.h-0.6);
+  });
+  fix(DOORS, ROOMS1); fix(DOORS2, ROOMS2);
+  PATH1.w = Math.max(PATH0[1].w, ...ROOMS1.map(r=>r.c+r.w)); PATH1.h = Math.max(PATH0[1].h, ...ROOMS1.map(r=>r.r+r.h));
+  PATH2.w = Math.max(PATH0[2].w, ...ROOMS2.map(r=>r.c+r.w-PATH2.c)); PATH2.h = Math.max(PATH0[2].h, ...ROOMS2.map(r=>r.r+r.h-PATH2.r));
+}
+function applyLayoutAll(){ applyDoorLayout(); applyRoomLayout(); applyAgentLayout(); }
+applyLayoutAll();
 recomputeAgentPositions();
 
 /* ============ BUILD SCENE ============ */
@@ -730,8 +760,9 @@ function buildScene(){
   /* item furnitur yang bisa digeser/diputar lewat mode Edit Layout */
   function item(id, label, cx, cy, fn, opts){
     opts = opts || {};
-    ITEM_REG.push({ id, label });
     const st = LAYOUT.items[id] || {};
+    ITEM_REG.push({ id, label: label + (st.hidden ? ' (dihapus)' : '') });
+    if (st.hidden && !opts.agent) return;
     const start = svg.length;
     if (!opts.agent) XF = { cx, cy, rot:(st.rot|0)%4, dx:st.dx||0, dy:st.dy||0 };
     fn();
@@ -748,14 +779,14 @@ function buildScene(){
   svg += slab(PATH1,-1,14);
   svg += slab(PATH2,FLOOR2_BASE-1,10);
   svg += floorFill(PATH1.c, PATH1.r, PATH1.w, PATH1.h, 0, THM().corA, THM().corB); // corridor
-  ROOMS1.forEach(rm=> svg += floorFill(rm.c, rm.r, rm.w, rm.h, 0, rm.floor, rm.floor2));
+  ROOMS1.forEach(rm=> svg += `<g class="froom" data-room="${rm.id}">` + floorFill(rm.c, rm.r, rm.w, rm.h, 0, rm.floor, rm.floor2) + '</g>');
   
   /* --- floor 2 base (floor + walls drawn early so furniture/agents painted
      later are not hidden underneath them). PATH2 now starts at the meeting
      room's left edge, so the floor is back everywhere on floor 2 except the
      stretch left of the meeting room, which has no room on it. --- */
   svg += floorFill(PATH2.c, PATH2.r, PATH2.w, PATH2.h, FLOOR2_BASE, THM().corA, THM().corB);
-  ROOMS2.forEach(rm=> svg += floorFill(rm.c, rm.r, rm.w, rm.h, FLOOR2_BASE, rm.floor, rm.floor2));
+  ROOMS2.forEach(rm=> svg += `<g class="froom" data-room="${rm.id}">` + floorFill(rm.c, rm.r, rm.w, rm.h, FLOOR2_BASE, rm.floor, rm.floor2) + '</g>');
   const rugMark = svg.length;                  // karpet disisipkan di sini: di atas lantai, di bawah dinding
   const W1 = wallsAll(ROOMS1, 0), W2 = wallsAll(ROOMS2, FLOOR2_BASE);
   svg += W1.back + W2.back;                    // dinding belakang (tinggi) sebelum furnitur
@@ -805,7 +836,10 @@ function buildScene(){
     const b = bk[side]; o += box3d(b[0],b[1],b[2],b[3],z+10,10,col);
     return o;
   }
-  function desk(gx,gy,z,screen){
+  function desk(gx,gy,z,dir){
+    // monitor/keyboard/mug ikut berputar sesuai sisi kursi (S = bawaan)
+    const n = (DIR_ORDER.indexOf(dir||'S') - 2 + 4) % 4, svXF = XF;
+    if (n) XF = { cx:gx, cy:gy, rot:n, dx:0, dy:0 };
     let o='';
     o += dropShadow(gx,gy,26,11,z);
     [[-0.28,-0.28],[0.25,-0.28],[-0.28,0.25],[0.25,0.25]].forEach(([a,b])=>{ o += box3d(gx+a,gy+b,gx+a+0.03,gy+b+0.03,z,15,legC); });
@@ -816,6 +850,7 @@ function buildScene(){
     o += box3d(gx-0.12,gy+0.12,gx+0.12,gy+0.22,z+18,1,keyC);             // keyboard
     o += box3d(gx+0.2,gy+0.14,gx+0.26,gy+0.2,z+18,1,keyC);               // mouse
     o += box3d(gx-0.27,gy+0.1,gx-0.2,gy+0.17,z+18,4,mugC);               // mug
+    XF = svXF;
     return o;
   }
   function plant(c,r,z){
@@ -869,9 +904,9 @@ function buildScene(){
   AGENTS.filter(a=>a.room!=='lobby').forEach(a=>{
     item('agent-'+a.id, 'Meja: '+a.name, a.g.gx, a.g.gy, ()=>{
       const gx=a.g.gx, gy=a.g.gy, elev=a.g.elev;
-      svg += desk(gx,gy,elev);
       const off = chairOffset(a.dir);
       const dirName = off.dr<0?'N':off.dr>0?'S':off.dc<0?'W':'E';
+      svg += desk(gx,gy,elev,dirName);
       svg += chair(gx+off.dc, gy+off.dr, elev, {N:'S',S:'N',E:'W',W:'E'}[dirName]);
     }, { agent:true });
   });
@@ -885,9 +920,9 @@ function buildScene(){
     svg += box3d(5.35,10.35,6.65,10.85,22,2, C('#f0e6d2','#c9bda6','#ddd1ba'));
     svg += box3d(5.9,10.5,6.1,10.6,24,7, screenDark);
   });
-  item('lobby-sofa','Sofa lobby + meja kopi',7.7,11.9,()=>{
+  item('lobby-sofa','Sofa lobby + meja kopi',7.7,11.45,()=>{
     svg += sofa(7.0,11.4,8.4,11.95,0,C('#e2733a','#b4531f','#cc6229'),'S');
-    svg += coffeeTable(7.7,12.35,0);
+    svg += coffeeTable(7.7,11.05,0);
   });
   (function(){
     // logo ditempel pada dinding barat lobby (bidang c=5), mengikuti kemiringan dinding
@@ -1065,6 +1100,26 @@ function buildScene(){
   // tanaman
   [[8.7,10.5,0],[13.5,11.4,0],[3.9,6.6,0],[0.4,7.0,0],[7.3,0.3,0],[16.3,3.2,0],[12.0,9.0,0],[5.5,0.2,FLOOR2_BASE],[17.1,0.2,FLOOR2_BASE]].forEach(([pc,pr,pz],i)=>{
     item('plant-'+(i+1),'Tanaman '+(i+1),pc,pr,()=>{ svg += plant(pc,pr,pz); });
+  });
+
+  // item tambahan buatan pengguna
+  const CUSTOM_DRAW = {
+    desk:(c,r,z)=>{ svg += desk(c,r,z,'S'); svg += chair(c,r+0.42,z,'N'); },
+    chair:(c,r,z)=>{ svg += chair(c,r,z,'S'); },
+    sofa:(c,r,z)=>{ svg += sofa(c-0.7,r-0.27,c+0.7,r+0.27,z,C('#4a7bd0','#345a9c','#3f69b4'),'S'); },
+    coffee:(c,r,z)=>{ svg += coffeeTable(c,r,z); },
+    round:(c,r,z)=>{ svg += dropShadow(c,r,18,7,z); svg += box3d(c-0.03,r-0.03,c+0.03,r+0.03,z,12,legC); svg += box3d(c-0.27,r-0.22,c+0.27,r+0.22,z+12,2,chairWood); svg += chair(c-0.05,r-0.5,z,'S',chairDarkCushion); svg += chair(c+0.05,r+0.55,z,'N',chairDarkCushion); },
+    plant:(c,r,z)=>{ svg += plant(c,r,z); },
+    shelf:(c,r,z)=>{ svg += bookshelf(c-0.7,r-0.2,c+0.7,r+0.2,z,36); },
+    cabinet:(c,r,z)=>{ svg += cabinet(c-0.5,r-0.25,c+0.5,r+0.25,z,24,darkwood); },
+    whiteboard:(c,r,z)=>{ svg += box3d(c-1.0,r-0.06,c+1.0,r+0.06,z+8,24,whiteboard); },
+    tv:(c,r,z)=>{ svg += dropShadow(c,r,16,6,z); svg += box3d(c-0.3,r-0.05,c+0.3,r+0.05,z,3,legC); svg += box3d(c-0.04,r-0.03,c+0.04,r+0.03,z+3,10,legC); svg += box3d(c-0.5,r-0.04,c+0.5,r+0.04,z+13,26,C('#0b0c10','#0b0c10','#0b0c10')); svg += box3d(c-0.46,r+0.04,c+0.46,r+0.06,z+15,22,C('#3a7bd5','#2f6fc8','#2a5fae')); },
+    beanbag:(c,r,z)=>{ svg += beanbag(c,r,'#8e44ad',1); },
+    speaker:(c,r,z)=>{ svg += box3d(c-0.2,r-0.15,c+0.2,r+0.15,z,22,{ top:'#394258', left:'#262c3c', right:'#2f3649' }); },
+  };
+  (LAYOUT.custom||[]).forEach(ci=>{
+    const t = CUSTOM_TYPES.find(x=>x.id===ci.type); if (!t || !CUSTOM_DRAW[ci.type]) return;
+    item(ci.id, t.label+' (baru)', ci.c, ci.r, ()=> CUSTOM_DRAW[ci.type](ci.c, ci.r, ci.z||0));
   });
 
   // dinding depan (rendah) digambar setelah furnitur, lalu penanda pintu masuk & pintu geser
@@ -2020,7 +2075,7 @@ const viewport = document.getElementById('viewport');
 const world = document.getElementById('world');
 function applyTransform(){ world.style.transform = `translate(${panX}px,${panY}px) scale(${scale})`; }
 let dragging=false,lastX=0,lastY=0;
-viewport.addEventListener('pointerdown', e=>{ if (e.target.closest && e.target.closest('.editPanel')) return; if (EDIT.on){ const g = e.target.closest && e.target.closest('.fitem,.fdoor'); if (g){ startEditDrag(e, g); return; } } dragging=true; lastX=e.clientX; lastY=e.clientY; viewport.classList.add('dragging'); viewport.setPointerCapture(e.pointerId); });
+viewport.addEventListener('pointerdown', e=>{ if (e.target.closest && e.target.closest('.editPanel')) return; if (EDIT.on){ const g = e.target.closest && e.target.closest('.fitem,.fdoor,.froom'); if (g){ startEditDrag(e, g); return; } } dragging=true; lastX=e.clientX; lastY=e.clientY; viewport.classList.add('dragging'); viewport.setPointerCapture(e.pointerId); });
 viewport.addEventListener('pointermove', e=>{ if(!dragging) return; panX += (e.clientX-lastX); panY += (e.clientY-lastY); lastX=e.clientX; lastY=e.clientY; applyTransform(); });
 ['pointerup','pointercancel','pointerleave'].forEach(ev=> viewport.addEventListener(ev, ()=>{ dragging=false; viewport.classList.remove('dragging'); }));
 viewport.addEventListener('wheel', e=>{ e.preventDefault(); scale = clamp(scale + (e.deltaY>0?-0.08:0.08), 0.3, 1.8); applyTransform(); }, { passive:false });
@@ -2088,12 +2143,13 @@ function itemSt(id){ return LAYOUT.items[id] || (LAYOUT.items[id] = { dx:0, dy:0
 function moveItem(id, dc, dr){ const st = itemSt(id); st.dx = snap1((st.dx||0)+dc); st.dy = snap1((st.dy||0)+dr); }
 function rotateItem(id){ const st = itemSt(id); st.rot = ((st.rot|0)+1)%4; }
 function markSel(){
+  document.querySelectorAll('.froom').forEach(el=> el.classList.toggle('sel', !!(EDIT.sel && EDIT.sel.type==='room' && el.dataset.room===EDIT.sel.id)));
   document.querySelectorAll('.fitem,.fdoor').forEach(el=>{
     const on = EDIT.sel && ((EDIT.sel.type==='item' && el.dataset.id===EDIT.sel.id) || (EDIT.sel.type==='door' && el.dataset.door===EDIT.sel.key));
     el.classList.toggle('sel', !!on);
   });
 }
-function selValue(){ return !EDIT.sel ? '' : (EDIT.sel.type==='item' ? 'i|'+EDIT.sel.id : 'd|'+EDIT.sel.key); }
+function selValue(){ return !EDIT.sel ? '' : (EDIT.sel.type==='item' ? 'i|'+EDIT.sel.id : EDIT.sel.type==='room' ? 'r|'+EDIT.sel.id : 'd|'+EDIT.sel.key); }
 function refreshEditPanel(){
   const sel = document.getElementById('editSel');
   let html = '<option value="">— pilih item / pintu —</option><optgroup label="Furnitur">';
@@ -2101,37 +2157,88 @@ function refreshEditPanel(){
   html += '</optgroup><optgroup label="Pintu">';
   Object.keys(DOORS).forEach(k=>{ const rm = ROOMS1.find(r=>r.id===k); html += `<option value="d|d1:${k}">Pintu: ${rm?rm.name:k}</option>`; });
   Object.keys(DOORS2).forEach(k=>{ const rm = ROOMS2.find(r=>r.id===k); html += `<option value="d|d2:${k}">Pintu: ${rm?rm.name:k}</option>`; });
+  html += '</optgroup><optgroup label="Ruangan (ukuran)">';
+  ROOMS1.concat(ROOMS2).forEach(rm=>{ html += `<option value="r|${rm.id}">Ruangan: ${rm.name}</option>`; });
   html += '</optgroup>';
   sel.innerHTML = html; sel.value = selValue();
+  const at = document.getElementById('addType');
+  if (!at.options.length) at.innerHTML = CUSTOM_TYPES.map(t=>`<option value="${t.id}">${t.label}</option>`).join('');
+  updatePanelMode();
 }
 function setSel(v){
   if (!v) EDIT.sel = null;
-  else { const p = v.split('|'); EDIT.sel = p[0]==='i' ? { type:'item', id:p[1] } : { type:'door', key:p[1] }; }
-  markSel(); const el = document.getElementById('editSel'); if (el) el.value = selValue();
+  else { const p = v.split('|'); EDIT.sel = p[0]==='i' ? { type:'item', id:p[1] } : p[0]==='r' ? { type:'room', id:p[1] } : { type:'door', key:p[1] }; }
+  markSel(); updatePanelMode(); const el = document.getElementById('editSel'); if (el) el.value = selValue();
+}
+function updatePanelMode(){
+  const t = EDIT.sel && EDIT.sel.type;
+  document.getElementById('epRot').style.visibility = (t==='room' || !t) ? 'hidden' : 'visible';
+  const del = document.getElementById('epDel');
+  del.style.display = (t==='item' && !/^agent-/.test(EDIT.sel.id) && EDIT.sel.id!=='lobby-reception') ? '' : 'none';
+  document.getElementById('epHint').textContent = t==='room'
+    ? 'Ukuran ruangan: ◀ ▶ = lebar kurang/tambah, ▲ ▼ = panjang kurang/tambah (langkah 0,5). Pintu & sekat ikut menyesuaikan.'
+    : 'Klik atau seret furnitur / pintu / lantai ruangan di peta. Pintu bergeser sepanjang dinding; Putar memindahkannya ke dinding berikutnya.';
 }
 function commitLayout(){
-  saveLayout(); applyAgentLayout(); rebuildWorld(); refreshEditPanel();
+  saveLayout(); applyLayoutAll(); rebuildWorld(); refreshEditPanel();
+}
+function resizeRoom(id, dw, dh){
+  const o = LAYOUT.rooms[id] || (LAYOUT.rooms[id] = { dw:0, dh:0 });
+  const nw = ROOMS0[id].w + (o.dw||0) + dw, nh = ROOMS0[id].h + (o.dh||0) + dh;
+  if (nw >= 1.5 && nw <= 14) o.dw = Math.round(((o.dw||0)+dw)*2)/2;
+  if (nh >= 1.5 && nh <= 14) o.dh = Math.round(((o.dh||0)+dh)*2)/2;
+}
+function viewCenterGrid(){
+  const vp = document.getElementById('viewport');
+  const x = (vp.clientWidth/2 - panX)/scale, y = (vp.clientHeight/2 - panY)/scale;
+  const a = (x-originX)/(TW/2), b = (y-originY)/(TH/2);       // a = nc-nr, b = nc+nr (terotasi)
+  const nc = (a+b)/2 - PIVOT_C*0 , nr = (b-a)/2;
+  const rc = nc - PIVOT_C, rr = nr - PIVOT_R;
+  let dc, dr;
+  switch(((rotIndex%4)+4)%4){ case 1: dc = rr; dr = -rc; break; case 2: dc = -rc; dr = -rr; break; case 3: dc = -rr; dr = rc; break; default: dc = rc; dr = rr; }
+  return [snap1(Math.max(0.6, Math.min(PATH1.w-0.6, dc+PIVOT_C))), snap1(Math.max(0.6, Math.min(PATH1.h-0.6, dr+PIVOT_R)))];
+}
+function addItem(){
+  const type = document.getElementById('addType').value;
+  let c, r, z = 0;
+  if (EDIT.sel && EDIT.sel.type==='room'){
+    const rm = roomById(EDIT.sel.id); c = snap1(rm.c+rm.w/2); r = snap1(rm.r+rm.h/2); z = ROOMS2.includes(rm) ? FLOOR2_BASE : 0;
+  } else { const g = viewCenterGrid(); c = g[0]; r = g[1]; }
+  const id = 'c-' + (++LAYOUT.seq);
+  LAYOUT.custom.push({ id, type, c, r, z });
+  EDIT.sel = { type:'item', id };
+  commitLayout(); markSel(); document.getElementById('editSel').value = selValue(); updatePanelMode();
+}
+function deleteSel(){
+  if (!EDIT.sel || EDIT.sel.type!=='item') return;
+  const id = EDIT.sel.id, ci = LAYOUT.custom.findIndex(x=>x.id===id);
+  if (ci >= 0){ LAYOUT.custom.splice(ci,1); delete LAYOUT.items[id]; }
+  else if (!/^agent-/.test(id) && id!=='lobby-reception'){ itemSt(id).hidden = true; }
+  else return;
+  EDIT.sel = null; commitLayout(); updatePanelMode();
 }
 function nudgeSel(sx, sy, big){
   if (!EDIT.sel) return;
+  if (EDIT.sel.type==='room'){ resizeRoom(EDIT.sel.id, sx*(big?1:0.5), sy*(big?1:0.5)); commitLayout(); return; }
   const k = big ? 5 : 1;
   const g = screenDeltaToGrid(sx*(TW/2)*0.2*k, sy*(TH/2)*0.2*k);
   if (EDIT.sel.type==='item') moveItem(EDIT.sel.id, g[0], g[1]); else moveDoor(EDIT.sel.key, g[0], g[1]);
   commitLayout();
 }
 function rotateSel(){
-  if (!EDIT.sel) return;
+  if (!EDIT.sel || EDIT.sel.type==='room') return;
   if (EDIT.sel.type==='item') rotateItem(EDIT.sel.id); else rotateDoor(EDIT.sel.key);
   commitLayout();
 }
 function resetSel(){
   if (!EDIT.sel) return;
   if (EDIT.sel.type==='item') delete LAYOUT.items[EDIT.sel.id];
-  else { delete LAYOUT.doors[EDIT.sel.key]; applyDoorLayout(); }
+  else if (EDIT.sel.type==='room') delete LAYOUT.rooms[EDIT.sel.id];
+  else delete LAYOUT.doors[EDIT.sel.key];
   commitLayout();
 }
 function resetAllLayout(){
-  LAYOUT = { items:{}, doors:{} }; applyDoorLayout(); commitLayout();
+  LAYOUT = { items:{}, doors:{}, rooms:{}, custom:[], seq:0 }; commitLayout();
 }
 function setEditMode(on){
   EDIT.on = on; if (!on) EDIT.sel = null;
@@ -2145,6 +2252,8 @@ document.getElementById('epDone').onclick = ()=> setEditMode(false);
 document.getElementById('editSel').onchange = e=> setSel(e.target.value);
 document.getElementById('epRot').onclick = rotateSel;
 document.getElementById('epResetItem').onclick = resetSel;
+document.getElementById('epDel').onclick = deleteSel;
+document.getElementById('epAdd').onclick = addItem;
 document.getElementById('epResetAll').onclick = ()=>{ if (confirm('Kembalikan semua furnitur & pintu ke posisi awal?')) resetAllLayout(); };
 document.querySelectorAll('#editPanel [data-mv]').forEach(b=>{ b.onclick = ()=>{ const p = b.dataset.mv.split(',').map(Number); nudgeSel(p[0], p[1], false); }; });
 document.addEventListener('keydown', e=>{
@@ -2160,9 +2269,12 @@ document.addEventListener('keydown', e=>{
 });
 let EDRAG = null;
 function startEditDrag(e, g){
+  if (g.classList.contains('froom')){
+    EDIT.sel = { type:'room', id:g.dataset.room }; markSel(); document.getElementById('editSel').value = selValue(); updatePanelMode(); e.preventDefault(); return;
+  }
   const door = g.classList.contains('fdoor');
   EDIT.sel = door ? { type:'door', key:g.dataset.door } : { type:'item', id:g.dataset.id };
-  markSel(); document.getElementById('editSel').value = selValue();
+  markSel(); document.getElementById('editSel').value = selValue(); updatePanelMode();
   EDRAG = { g, sel:EDIT.sel, x0:e.clientX, y0:e.clientY, dxp:0, dyp:0, moved:false };
   viewport.setPointerCapture(e.pointerId);
   e.preventDefault();
