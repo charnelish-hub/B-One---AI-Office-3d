@@ -16,6 +16,21 @@
   body[data-theme="gelap"] .roomLabel,body[data-theme="blueprint"] .roomLabel{color:#fff;background:rgba(10,14,22,.6);box-shadow:none;}
   body[data-theme="terang"] .legend{background:rgba(255,250,240,.95);box-shadow:0 2px 10px rgba(80,60,30,.2);}
   body[data-theme="terang"] .legend .hint{color:#8a7f68;}
+  .editing #world > div{pointer-events:none;}
+  .editing .fitem,.editing .fdoor{cursor:grab;}
+  .editing .fitem:hover,.editing .fdoor:hover{filter:drop-shadow(0 0 2px #ffb703);}
+  .fitem.sel,.fdoor.sel{filter:drop-shadow(0 0 3px #00b4ff) drop-shadow(0 0 7px #00b4ff);}
+  .editPanel{position:absolute;top:12px;left:12px;width:236px;background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:10px 12px;z-index:8;color:var(--text);font-size:11px;box-shadow:0 4px 18px rgba(0,0,0,.25);}
+  .editPanel .epTitle{display:flex;align-items:center;justify-content:space-between;font-weight:700;font-size:12px;margin-bottom:8px;}
+  .editPanel select{width:100%;padding:5px 6px;border-radius:7px;background:var(--panel2);border:1px solid var(--border);color:var(--text);font-size:11px;}
+  .editPanel .epHint{color:var(--muted);font-size:10px;margin:7px 0;line-height:1.4;}
+  .editPanel button{border:1px solid var(--border);background:var(--panel2);color:var(--text);border-radius:7px;padding:5px 8px;font-size:11px;cursor:pointer;font-weight:600;}
+  .editPanel button:hover{border-color:#ffb703;}
+  .editPanel .epPad{display:grid;grid-template-columns:repeat(3,34px);grid-auto-rows:30px;gap:4px;justify-content:center;margin:6px 0;}
+  .editPanel .epPad button{padding:0;font-size:14px;}
+  .editPanel .epRow{display:flex;gap:6px;margin-top:6px;}
+  .editPanel .epRow button{flex:1;}
+  #btnEdit.on{background:#ffb703;color:#2a1c00;border-color:#ffb703;}
   *{box-sizing:border-box;}
   body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif;height:100vh;overflow:hidden;}
   .app{display:flex;flex-direction:column;height:100vh;}
@@ -219,6 +234,7 @@
         <button id="btnCreateTask" class="wide" title="Berikan tugas baru — AI agent otomatis berkoordinasi sesuai job desk">➕ Tugas</button>
         <button id="btnDashboard" class="wide" title="Tampilkan/sembunyikan panel Tugas Diberikan & Aktivitas AI Agent">📋 Koordinasi</button>
         <button id="btnProfile" class="wide" title="Dashboard profil semua AI agent">👤 Profil</button>
+        <button id="btnEdit" class="wide" title="Pindahkan & putar furnitur dan pintu">🛠 Edit Layout</button>
         <button id="btnTheme" class="wide" title="Ganti tema tampilan (Terang / Gelap / Blueprint)">🎨 Tema: Terang</button>
         <button id="btnActivityLog" class="wide" title="Lihat riwayat lengkap semua aktivitas & notifikasi">🕑 Log</button>
         <span class="controlsDivider"></span>
@@ -241,6 +257,18 @@
     </aside>
     <div class="viewport" id="viewport">
       <div id="world"></div>
+      <div class="editPanel" id="editPanel" style="display:none;">
+        <div class="epTitle"><span>🛠 Edit Layout</span><button id="epDone">Selesai</button></div>
+        <select id="editSel"></select>
+        <div class="epHint" id="epHint">Klik atau seret furnitur / pintu di peta. Pintu bergeser sepanjang dinding; tombol Putar memindahkannya ke dinding berikutnya.</div>
+        <div class="epPad">
+          <span></span><button data-mv="0,-1" title="Geser ke atas">▲</button><span></span>
+          <button data-mv="-1,0" title="Geser ke kiri">◀</button><button id="epRot" title="Putar 90° (R)">⟳</button><button data-mv="1,0" title="Geser ke kanan">▶</button>
+          <span></span><button data-mv="0,1" title="Geser ke bawah">▼</button><span></span>
+        </div>
+        <div class="epRow"><button id="epResetItem">Reset item</button><button id="epResetAll">Reset semua</button></div>
+        <div class="epHint" style="margin-bottom:0;">Panah keyboard = geser (Shift = jauh), R = putar, Esc = batal pilih. Tersimpan otomatis.</div>
+      </div>
       <div class="legend">
         <b>👋 Selamat datang di Kantor AI B One Corp</b>
         Klik agent untuk lihat detail tugas yang sedang dikerjakan, pipeline, &amp; dokumen hasil kerjanya — bisa ganti nama dari situ juga.<br>
@@ -391,8 +419,8 @@ const DOORS = {
   pelaksana: { gx:3.4,  gy:5.3, edge:'right'  },
   lnd:       { gx:3.4,  gy:9.9, edge:'right'  },
   bermain:   { gx:12,   gy:6,   edge:'left'   },
-  pantry:    { gx:11.5, gy:3,   edge:'bottom' },
-  toilet:    { gx:14,   gy:1.5, edge:'left'   },
+  pantry:    { gx:11,   gy:1.5, edge:'right'  },
+  toilet:    { gx:12,   gy:1.5, edge:'left'   },
 };
 /* floor 2 doors - purely visual (no one ever walks floor 2, so these never
    touch the corridor/pathfinding logic above), all opening onto each
@@ -437,7 +465,16 @@ function rotateGrid(c, r){
   }
   return { c: nc + PIVOT_C, r: nr + PIVOT_R };
 }
+/* transform sementara untuk satu item furnitur (geser + rotasi 90° di sekitar titik pusat item) */
+let XF = null;
+function xfApply(c, r){
+  if (!XF) return [c, r];
+  let dc = c - XF.cx, dr = r - XF.cy;
+  for (let i=0;i<XF.rot;i++){ const t = dc; dc = -dr; dr = t; }
+  return [XF.cx + dc + XF.dx, XF.cy + dr + XF.dy];
+}
 function project(c, r, z = 0){
+  if (XF){ const q = xfApply(c, r); c = q[0]; r = q[1]; }
   const g = rotateGrid(c, r);
   return { x: originX + (g.c-g.r)*(TW/2), y: originY + (g.c+g.r)*(TH/2) - z };
 }
@@ -445,6 +482,11 @@ function lerp(a,b,t){ return { x:a.x+(b.x-a.x)*t, y:a.y+(b.y-a.y)*t }; }
 function pts(arr){ return arr.map(p=>`${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' '); }
 function poly(points, fill, extra=''){ return `<polygon points="${pts(points)}" fill="${fill}" ${extra}/>`; }
 function box3d(c1,r1,c2,r2,z0,h,colors){
+  if (XF){
+    const a = xfApply(c1,r1), b = xfApply(c2,r2), sv = XF; XF = null;
+    const o = box3d(Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[0],b[0]),Math.max(a[1],b[1]),z0,h,colors);
+    XF = sv; return o;
+  }
   const N=project(c1,r1,z0+h), E=project(c2,r1,z0+h), S=project(c2,r2,z0+h), W=project(c1,r2,z0+h);
   const Wb=project(c1,r2,z0), Sb=project(c2,r2,z0), Eb=project(c2,r1,z0);
   let out = poly([W,S,Sb,Wb], colors.left);
@@ -501,29 +543,34 @@ function wallsAll(rooms,z0){
       if (!prev) map.set(k, e); else if (e.tall) prev.tall = true;
     });
   });
-  const list = [...map.values()].sort((a,b)=> (b.tall-a.tall));
-  let out='', posts = new Map();
+  const list = [...map.values()];
+  let back='', front='', posts = new Map();
   list.forEach(e=>{
     const H = e.tall ? 42 : HF;
     const horizontal = (e.r1===e.r2);
     const op = (horizontal ? 0.30 : 0.38) * T.gop;
-    out += wallQuad(e.c1,e.r1,e.c2,e.r2,z0,H,T.glass,Math.min(1,op));
-    if (!e.tall) out += wallQuad(e.c1,e.r1,e.c2,e.r2,z0,SILL,frame,0.92);       // sill solid
-    out += wallQuad(e.c1,e.r1,e.c2,e.r2,z0+H-2.5,2.5,frame,0.92);               // top rail
-    if (e.tall) out += wallQuad(e.c1,e.r1,e.c2,e.r2,z0,3,frame,0.9);            // base rail
+    let o = wallQuad(e.c1,e.r1,e.c2,e.r2,z0,H,T.glass,Math.min(1,op));
+    if (!e.tall) o += wallQuad(e.c1,e.r1,e.c2,e.r2,z0,SILL,frame,0.92);       // sill solid
+    o += wallQuad(e.c1,e.r1,e.c2,e.r2,z0+H-2.5,2.5,frame,0.92);               // top rail
+    if (e.tall) o += wallQuad(e.c1,e.r1,e.c2,e.r2,z0,3,frame,0.9);            // base rail
     const span = horizontal ? Math.abs(e.c2-e.c1) : Math.abs(e.r2-e.r1);
     const segs = Math.max(1, Math.round(span/1.4));
     for(let i=1;i<segs;i++){
       const t=i/segs;
-      if (horizontal){ const fc=e.c1+(e.c2-e.c1)*t; out += wallQuad(fc-0.02,e.r1,fc+0.02,e.r1,z0,H,frame,0.9); }
-      else { const fr=e.r1+(e.r2-e.r1)*t; out += wallQuad(e.c1,fr-0.02,e.c1,fr+0.02,z0,H,frame,0.9); }
+      if (horizontal){ const fc=e.c1+(e.c2-e.c1)*t; o += wallQuad(fc-0.02,e.r1,fc+0.02,e.r1,z0,H,frame,0.9); }
+      else { const fr=e.r1+(e.r2-e.r1)*t; o += wallQuad(e.c1,fr-0.02,e.c1,fr+0.02,z0,H,frame,0.9); }
     }
-    posts.set(e.c1+','+e.r1, [e.c1,e.r1,H]); posts.set(e.c2+','+e.r2, [e.c2,e.r2,H]);
+    if (e.tall) back += o; else front += o;     // dinding depan digambar SETELAH furnitur
+    [[e.c1,e.r1],[e.c2,e.r2]].forEach(([pc,pr])=>{
+      const k = pc+','+pr, p = posts.get(k) || { c:pc, r:pr, H:0, front:false };
+      p.H = Math.max(p.H,H); if(!e.tall) p.front = true; posts.set(k,p);
+    });
   });
-  posts.forEach(([c,r,H])=>{
-    out += box3d(c-0.045,r-0.045,c+0.045,r+0.045,z0,Math.max(H,42),{top:frame,left:frame,right:frame});
+  posts.forEach(p=>{
+    const o = box3d(p.c-0.045,p.r-0.045,p.c+0.045,p.r+0.045,z0,Math.max(p.H,42),{top:frame,left:frame,right:frame});
+    if (p.front) front += o; else back += o;
   });
-  return out;
+  return { back, front };
 }
 
 function wallPlaque(rm, z0, frac){
@@ -560,8 +607,8 @@ const ROOMS1 = [
   { id:'bermain', name:'Area Bermain', cap:null, icon:'🎮', c:12, r:3, w:4, h:6, floor:'#c58fe0', floor2:'#b67bd4' },
   { id:'pelaksana', name:'Tim Pelaksana Program', cap:4, icon:'🎤', c:0, r:3, w:3.4, h:4.6, floor:'#d3a8ec', floor2:'#c494e3' },
   { id:'lnd', name:'Ruang Dev / L&D AI', cap:6, icon:'🧑‍🏫', c:0, r:7.6, w:3.4, h:5.2, floor:'#8fe0bb', floor2:'#78d3a7' },
-  { id:'pantry', name:'Pantry', cap:null, icon:'🍴', c:9.5, r:0, w:4, h:3, floor:'#e9d87c', floor2:'#dfcb64' },
-  { id:'toilet', name:'Toilet', cap:null, icon:'🚻', c:14, r:0, w:2, h:3, floor:'#9fd4e6', floor2:'#8cc7dc' },
+  { id:'pantry', name:'Pantry', cap:null, icon:'🍴', c:7, r:0, w:4, h:3, floor:'#e9d87c', floor2:'#dfcb64' },
+  { id:'toilet', name:'Toilet', cap:null, icon:'🚻', c:12, r:0, w:4, h:3, floor:'#9fd4e6', floor2:'#8cc7dc' },
 ];
 
 /* ============ FLOOR 2 ROOMS (elevated) ============ */
@@ -643,11 +690,54 @@ function recomputeAgentPositions(){
     if (a.currentTask === undefined) a.currentTask = a.tasks[0];
   });
 }
+/* ============ LAYOUT (furnitur & pintu bisa digeser/diputar) ============ */
+const ITEM_REG = [];
+let LAYOUT = { items:{}, doors:{} };
+try { const j = JSON.parse(localStorage.getItem('boc-office-layout')||'null'); if (j && j.items) LAYOUT = { items:j.items, doors:j.doors||{} }; } catch(e){}
+const DOORS0 = JSON.parse(JSON.stringify(DOORS)), DOORS20 = JSON.parse(JSON.stringify(DOORS2));
+function applyDoorLayout(){
+  Object.keys(DOORS).forEach(k=>{ Object.assign(DOORS[k], DOORS0[k], LAYOUT.doors['d1:'+k]||{}); });
+  Object.keys(DOORS2).forEach(k=>{ Object.assign(DOORS2[k], DOORS20[k], LAYOUT.doors['d2:'+k]||{}); });
+}
+applyDoorLayout();
+const DIR_ORDER = ['N','E','S','W'];
+function rotDir(d, n){ return DIR_ORDER[(DIR_ORDER.indexOf(d||'S') + (n|0) + 400) % 4]; }
+function layoutPoint(st, cx, cy, c, r){
+  st = st || {};
+  let dc = c-cx, dr = r-cy;
+  for (let i=0;i<((st.rot|0)%4);i++){ const t=dc; dc=-dr; dr=t; }
+  return [cx+dc+(st.dx||0), cy+dr+(st.dy||0)];
+}
+AGENTS.forEach(a=>{ a.g0 = Object.assign({}, a.g); a.dir0 = a.dir || 'S'; });
+function applyAgentLayout(){
+  AGENTS.forEach(a=>{
+    if (a.id === 'lobby1'){
+      const q = layoutPoint(LAYOUT.items['lobby-reception'], 6.0, 10.6, a.g0.gx, a.g0.gy);
+      a.g = Object.assign({}, a.g0, { gx:q[0], gy:q[1] }); return;
+    }
+    const st = LAYOUT.items['agent-'+a.id] || {};
+    a.g = Object.assign({}, a.g0, { gx:a.g0.gx+(st.dx||0), gy:a.g0.gy+(st.dy||0) });
+    a.dir = rotDir(a.dir0, st.rot);
+  });
+}
+applyAgentLayout();
 recomputeAgentPositions();
 
 /* ============ BUILD SCENE ============ */
 function buildScene(){
   let svg = '';
+  ITEM_REG.length = 0;
+  /* item furnitur yang bisa digeser/diputar lewat mode Edit Layout */
+  function item(id, label, cx, cy, fn, opts){
+    opts = opts || {};
+    ITEM_REG.push({ id, label });
+    const st = LAYOUT.items[id] || {};
+    const start = svg.length;
+    if (!opts.agent) XF = { cx, cy, rot:(st.rot|0)%4, dx:st.dx||0, dy:st.dy||0 };
+    fn();
+    XF = null;
+    svg = svg.slice(0,start) + `<g class="fitem" data-id="${id}">` + svg.slice(start) + '</g>';
+  }
 
   /* --- floor 1 --- */
   function slab(p,z,th){
@@ -666,44 +756,17 @@ function buildScene(){
      stretch left of the meeting room, which has no room on it. --- */
   svg += floorFill(PATH2.c, PATH2.r, PATH2.w, PATH2.h, FLOOR2_BASE, THM().corA, THM().corB);
   ROOMS2.forEach(rm=> svg += floorFill(rm.c, rm.r, rm.w, rm.h, FLOOR2_BASE, rm.floor, rm.floor2));
-  svg += wallsAll(ROOMS1, 0);
-  svg += wallsAll(ROOMS2, FLOOR2_BASE);
+  const rugMark = svg.length;                  // karpet disisipkan di sini: di atas lantai, di bawah dinding
+  const W1 = wallsAll(ROOMS1, 0), W2 = wallsAll(ROOMS2, FLOOR2_BASE);
+  svg += W1.back + W2.back;                    // dinding belakang (tinggi) sebelum furnitur
   svg += roomPlaques();
 
-  /* entrance door marker (front wall opening) */
-  svg += wallQuad(7.6, 13.2, 10.4, 13.2, 0, 34, '#ffd166', 0.5);
-
-  /* sliding-door markers per room: dark frame + overhead rail + an offset glass
-     panel riding the rail, like a glass sliding door. z0 lets the same
-     drawing be reused at floor-2 elevation for the Meeting/Koordinator/
-     Manager doors. */
-  const frameCol = '#2f3b52', railCol = '#1c2535', panelCol = '#bcd4f0';
-  function drawSlidingDoor(d, z0){
-    const half = 0.42;
-    if (d.edge === 'top' || d.edge === 'bottom'){
-      svg += wallQuad(d.gx-half, d.gy, d.gx+half, d.gy, z0+34, 4, railCol, 0.95);
-      svg += wallQuad(d.gx-half*0.95, d.gy, d.gx+half*0.2, d.gy, z0, 33, panelCol, 0.55);
-      svg += wallQuad(d.gx-half*0.95, d.gy, d.gx+half*0.2, d.gy, z0, 2, frameCol, 0.95);
-      svg += wallQuad(d.gx-half*0.95, d.gy, d.gx+half*0.2, d.gy, z0+31, 2, frameCol, 0.95);
-    } else {
-      svg += wallQuad(d.gx, d.gy-half, d.gx, d.gy+half, z0+34, 4, railCol, 0.95);
-      svg += wallQuad(d.gx, d.gy-half*0.95, d.gx, d.gy+half*0.2, z0, 33, panelCol, 0.55);
-      svg += wallQuad(d.gx, d.gy-half*0.95, d.gx, d.gy+half*0.2, z0, 2, frameCol, 0.95);
-      svg += wallQuad(d.gx, d.gy-half*0.95, d.gx, d.gy+half*0.2, z0+31, 2, frameCol, 0.95);
-    }
-  }
-  Object.values(DOORS).forEach(d=> drawSlidingDoor(d, 0));
-  Object.values(DOORS2).forEach(d=> drawSlidingDoor(d, FLOOR2_BASE));
-
-  /* staircase up to floor 2 - placed right beside Ruang Tim Pelaksana (just
-     above it, in the open area next to Pantry), simplified ascending steps */
-  const stx = 0.5, stz = 0;
+  /* staircase up to floor 2 (di samping Ruang Tim Pelaksana) */
   for(let i=0;i<5;i++){
-    svg += box3d(stx+i*0.55, 0.9, stx+i*0.55+0.55, 1.5, i*12, 12, { top:'#9aa5b6', left:'#6c7585', right:'#838d9d' });
+    svg += box3d(0.5+i*0.55, 0.9, 0.5+i*0.55+0.55, 1.5, i*12, 12, { top:'#9aa5b6', left:'#6c7585', right:'#838d9d' });
   }
 
   const RUGS = [];
-  const rugMark = svg.length;
   /* --- furniture floor 1 --- */
   const wood = { top:'#7a5436', left:'#5a3d26', right:'#6a4a2f' };
   const darkwood = { top:'#8a6040', left:'#62432b', right:'#744f35' };
@@ -802,114 +865,133 @@ function buildScene(){
     return box3d(cx-0.3,cy-0.2,cx+0.3,cy+0.2,z+6,2,C('#e8e2d4','#bdb6a6','#d2ccbc'))+box3d(cx-0.25,cy-0.15,cx-0.21,cy-0.11,z,6,legC)+box3d(cx+0.21,cy+0.11,cx+0.25,cy+0.15,z,6,legC);
   }
 
-  // every agent desk: white adjustable table (square footprint, so it looks
-  // right from any side) + green mesh chair, chair placed on whichever side
-  // chairOffset(a.dir) says - that's what lets pairs of agents in the same
-  // room sit facing each other instead of everyone facing the same way.
-  // lobby's receptionist already has a custom reception desk below, so it's excluded here
+  // meja agent: meja + kursi + agent bergerak bersama (posisi dari a.g / a.dir hasil layout)
   AGENTS.filter(a=>a.room!=='lobby').forEach(a=>{
-    const gx=a.g.gx, gy=a.g.gy, elev=a.g.elev;
-    svg += desk(gx,gy,elev);
-    const off = chairOffset(a.dir);
-    const dirName = off.dr<0?'N':off.dr>0?'S':off.dc<0?'W':'E';
-    svg += chair(gx+off.dc, gy+off.dr, elev, {N:'S',S:'N',E:'W',W:'E'}[dirName]);
+    item('agent-'+a.id, 'Meja: '+a.name, a.g.gx, a.g.gy, ()=>{
+      const gx=a.g.gx, gy=a.g.gy, elev=a.g.elev;
+      svg += desk(gx,gy,elev);
+      const off = chairOffset(a.dir);
+      const dirName = off.dr<0?'N':off.dr>0?'S':off.dc<0?'W':'E';
+      svg += chair(gx+off.dc, gy+off.dr, elev, {N:'S',S:'N',E:'W',W:'E'}[dirName]);
+    }, { agent:true });
   });
 
-  // lobby: wood reception desk + orange cushion chairs + the B One logo
-  // mounted on the wall behind the reception desk
+  // lobby: meja resepsionis (+kursi resepsionis), sofa, logo di dinding
   svg += rug(5.3,11.0,8.6,12.8,0,'#d9c7a3');
-  svg += chair(6.0,10.08,0,'S',C('#e2733a','#b4531f','#cc6229'));
-  svg += dropShadow(6.0,10.7,36,13);
-  svg += box3d(5.4,10.4,6.6,10.8,0,22, lightwood);
-  svg += box3d(5.35,10.35,6.65,10.85,22,2, C('#f0e6d2','#c9bda6','#ddd1ba'));
-  svg += box3d(5.9,10.5,6.1,10.6,24,7, screenDark);
-  svg += sofa(7.0,11.4,8.4,11.95,0,C('#e2733a','#b4531f','#cc6229'),'S');
-  svg += coffeeTable(7.7,12.35,0);
-  svg += box3d(8.9,11.2,9.0,11.3,0,0.1,legC);
+  item('lobby-reception','Meja resepsionis + kursi',6.0,10.6,()=>{
+    svg += chair(6.0,10.08,0,'S',C('#e2733a','#b4531f','#cc6229'));
+    svg += dropShadow(6.0,10.7,36,13);
+    svg += box3d(5.4,10.4,6.6,10.8,0,22, lightwood);
+    svg += box3d(5.35,10.35,6.65,10.85,22,2, C('#f0e6d2','#c9bda6','#ddd1ba'));
+    svg += box3d(5.9,10.5,6.1,10.6,24,7, screenDark);
+  });
+  item('lobby-sofa','Sofa lobby + meja kopi',7.7,11.9,()=>{
+    svg += sofa(7.0,11.4,8.4,11.95,0,C('#e2733a','#b4531f','#cc6229'),'S');
+    svg += coffeeTable(7.7,12.35,0);
+  });
   (function(){
     // logo ditempel pada dinding barat lobby (bidang c=5), mengikuti kemiringan dinding
     if (((rotIndex%4)+4)%4 !== 0) return;
     const r0 = 10.45, r1 = 12.75, zTop = 40, zBot = 12;
     const P0 = project(5, r1, zTop), P1 = project(5, r0, zTop); // kiri→kanan di layar
-    const wpx = 220, hpx = wpx*(0x44/0x104)*1; // aspect logo ~ 260:68
+    const wpx = 220;
     const sx = (P1.x-P0.x)/wpx, sy = (P1.y-P0.y)/wpx, sv = (zTop-zBot)/68;
     const m = `matrix(${sx.toFixed(4)} ${sy.toFixed(4)} 0 ${sv.toFixed(4)} ${P0.x.toFixed(1)} ${P0.y.toFixed(1)})`;
     const A=project(5,r0-0.12,zTop+5), B=project(5,r1+0.12,zTop+5), Cc=project(5,r1+0.12,zBot-5), D=project(5,r0-0.12,zBot-5);
     svg += poly([A,B,Cc,D], '#ffffff', 'opacity="0.95" stroke="#d8cfbb" stroke-width="1"');
     svg += `<g transform="${m}"><image href="data:image/png;base64,${LOGO_B64}" x="0" y="0" width="${wpx}" height="68" preserveAspectRatio="xMidYMid meet"/></g>`;
   })();
-  // diskusi: two small café tables (wood) + dark cushion chairs
-  svg += rug(9.2,10.5,12.8,12.6,0,'#a9d6cf');
-  [[9.75,11.2],[11.15,11.3]].forEach(([tx,ty])=>{
-    svg += dropShadow(tx,ty,18,7,0);
-    svg += box3d(tx-0.03,ty-0.03,tx+0.03,ty+0.03,0,12,legC);
-    svg += box3d(tx-0.27,ty-0.22,tx+0.27,ty+0.22,12,2,chairWood);
-    svg += chair(tx-0.05,ty-0.5,0,'S',chairDarkCushion);
-    svg += chair(tx+0.05,ty+0.55,0,'N',chairDarkCushion);
-  });
-  // pantry: counter, fridge, table (sejajar lorong Training–Bermain, pintu di sisi selatan)
-  svg += cabinet(9.8,0.4,11.2,0.9,0,24,darkwood);
-  svg += box3d(9.75,0.35,11.25,0.95,24,2, C('#e9e5dc','#bfbbb2','#d4d0c6'));            // countertop
-  svg += box3d(10.1,0.5,10.4,0.8,26,4, C('#9aa5b6','#6c7585','#838d9d'));               // sink / coffee maker
-  svg += box3d(10.5,0.5,10.75,0.75,26,9, C('#2b2d33','#1b1c21','#23252b'));
-  svg += dropShadow(11.05,2.1,18,8,0);
-  svg += box3d(12.8,0.45,13.3,1.45,0,40, C('#eef2f7','#b9c2d0','#d0d7e2'));             // kulkas
-  svg += box3d(12.78,1.45,12.82,1.5,18,16, legC);
-  svg += rug(10.2,1.5,12.6,2.8,0,'#efe2a0');
-  svg += box3d(11.0,1.8,11.6,2.3,0,16, lightwood);
-  svg += chair(10.7,2.05,0,'E',chairDarkCushion); svg += chair(11.9,2.05,0,'W',chairDarkCushion);
 
-  // toilet (di belakang Area Bermain): 2 kubikel + wastafel
-  (function(){
+  // diskusi: dua meja café + kursi
+  svg += rug(9.2,10.5,12.8,12.6,0,'#a9d6cf');
+  [[9.75,11.2,'cafe-1'],[11.15,11.3,'cafe-2']].forEach(([tx,ty,id],i)=>{
+    item(id,'Meja café '+(i+1),tx,ty,()=>{
+      svg += dropShadow(tx,ty,18,7,0);
+      svg += box3d(tx-0.03,ty-0.03,tx+0.03,ty+0.03,0,12,legC);
+      svg += box3d(tx-0.27,ty-0.22,tx+0.27,ty+0.22,12,2,chairWood);
+      svg += chair(tx-0.05,ty-0.5,0,'S',chairDarkCushion);
+      svg += chair(tx+0.05,ty+0.55,0,'N',chairDarkCushion);
+    });
+  });
+
+  // pantry (c7–11, sejajar Ruang Training; lorong c11–12 memisahkan pantry & toilet)
+  svg += rug(7.6,1.5,10.2,2.8,0,'#efe2a0');
+  item('pantry-counter','Counter pantry',8.0,0.65,()=>{
+    svg += cabinet(7.3,0.4,8.7,0.9,0,24,darkwood);
+    svg += box3d(7.25,0.35,8.75,0.95,24,2, C('#e9e5dc','#bfbbb2','#d4d0c6'));
+    svg += box3d(7.6,0.5,7.9,0.8,26,4, C('#9aa5b6','#6c7585','#838d9d'));
+    svg += box3d(8.0,0.5,8.25,0.75,26,9, C('#2b2d33','#1b1c21','#23252b'));
+  });
+  item('pantry-fridge','Kulkas',10.65,0.55,()=>{
+    svg += dropShadow(10.65,0.6,16,7,0);
+    svg += box3d(10.4,0.15,10.9,0.95,0,40, C('#eef2f7','#b9c2d0','#d0d7e2'));
+    svg += box3d(10.42,0.95,10.46,1.0,18,16, legC);
+  });
+  item('pantry-table','Meja makan pantry',8.8,2.05,()=>{
+    svg += dropShadow(8.8,2.1,18,8,0);
+    svg += box3d(8.5,1.8,9.1,2.3,0,16, lightwood);
+    svg += chair(8.2,2.05,0,'E',chairDarkCushion); svg += chair(9.4,2.05,0,'W',chairDarkCushion);
+  });
+
+  // toilet (di belakang Area Bermain, c12–16): 3 kubikel + wastafel
+  svg += rug(12.1,0.1,15.9,2.9,0,'#bfe3ee');
+  item('toilet-stalls','Kubikel toilet',13.5,0.55,()=>{
     const w={top:'#f6f8fb',left:'#d7dde7',right:'#e6eaf1'};
-    svg += rug(14.1,0.1,15.9,2.9,0,'#bfe3ee');
-    [14.55,15.45].forEach(x=>{
+    [12.6,13.5,14.4].forEach(x=>{
       svg += dropShadow(x,0.5,10,4,0);
       svg += box3d(x-0.17,0.12,x+0.17,0.34,0,22,w);        // tangki
       svg += box3d(x-0.15,0.34,x+0.15,0.78,0,13,w);        // dudukan
       svg += box3d(x-0.12,0.4,x+0.12,0.72,13,1.5,{top:'#ffffff',left:'#dfe4ec',right:'#eef1f6'});
     });
-    svg += box3d(14.98,0.05,15.02,1.0,0,24,{top:'#dfe6ef',left:'#c3ccd8',right:'#d2d9e3'}); // sekat kubikel
-    svg += cabinet(14.15,2.5,15.85,2.9,0,14,darkwood);                                     // meja wastafel
-    svg += box3d(14.15,2.45,15.85,2.95,14,2,{top:'#eef1f5',left:'#bfc6d2',right:'#d4dae3'});
-    [14.5,15.5].forEach(x=>{ const p=project(x,2.7,16.5); svg += `<ellipse cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" rx="6" ry="3" fill="#cfe1ee" stroke="#9fb4c6" stroke-width=".7"/>`; });
-  })();
+    [13.05,13.95].forEach(x=> svg += box3d(x-0.02,0.05,x+0.02,1.0,0,24,{top:'#dfe6ef',left:'#c3ccd8',right:'#d2d9e3'}));
+  });
+  item('toilet-sink','Wastafel toilet',14.0,2.7,()=>{
+    svg += cabinet(12.4,2.5,15.6,2.9,0,14,darkwood);
+    svg += box3d(12.4,2.45,15.6,2.95,14,2,{top:'#eef1f5',left:'#bfc6d2',right:'#d4dae3'});
+    [12.9,14.0,15.1].forEach(x=>{ const p=project(x,2.7,16.5); svg += `<ellipse cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" rx="6" ry="3" fill="#cfe1ee" stroke="#9fb4c6" stroke-width=".7"/>`; });
+  });
 
-  // training: stage + IFP (interactive flat panel), podium; desk+chair for each of the 15 seats
-  svg += box3d(4.3,3.3,10.7,3.8,0,10, { top:'#cbb98f', left:'#a89468', right:'#bba77c' });
-  svg += box3d(7.0,3.02,8.7,3.12,26,42, ifpScreen);
-  svg += box3d(7.15,3.04,8.55,3.10,30,34, ifpGlow);
-  svg += box3d(7.4,3.4,8.0,3.75,10,24, darkwood); svg += box3d(7.45,3.42,7.95,3.6,34,2, C('#d9d9d9','#aaa','#c3c3c3'));
+  // training: panggung, IFP, podium, 15 meja peserta
+  item('training-stage','Panggung training',7.5,3.55,()=>{
+    svg += box3d(4.3,3.3,10.7,3.8,0,10, { top:'#cbb98f', left:'#a89468', right:'#bba77c' });
+  });
+  item('training-ifp','IFP training',7.85,3.07,()=>{
+    svg += box3d(7.0,3.02,8.7,3.12,26,42, ifpScreen);
+    svg += box3d(7.15,3.04,8.55,3.10,30,34, ifpGlow);
+  });
+  item('training-podium','Podium trainer',7.7,3.55,()=>{
+    svg += box3d(7.4,3.4,8.0,3.75,10,24, darkwood); svg += box3d(7.45,3.42,7.95,3.6,34,2, C('#d9d9d9','#aaa','#c3c3c3'));
+  });
   (function(){
     const tr = ROOMS1.find(r=>r.id==='training');
-    for(let row=0; row<3; row++){
-      for(let col=0; col<5; col++){
-        const gx = tr.c + 0.9 + col*1.1, gy = tr.r + 1.2 + row*0.9;
-        svg += dropShadow(gx,gy,22,8,0);
-        svg += box3d(gx-0.33,gy-0.22,gx-0.3,gy-0.19,0,13,legC); svg += box3d(gx+0.3,gy+0.19,gx+0.33,gy+0.22,0,13,legC);
-        svg += box3d(gx-0.35,gy-0.24,gx+0.35,gy+0.24,13,2,deskWhite);
-        svg += box3d(gx-0.1,gy-0.03,gx+0.1,gy+0.0,15,7,C('#e8eaee','#b8bcc4','#cfd2d8')); // laptop
-        svg += chair(gx,gy+0.4,0,'N');
+    item('training-desks','Susunan meja peserta (15)',tr.c+3.1,tr.r+2.1,()=>{
+      for(let row=0; row<3; row++){
+        for(let col=0; col<5; col++){
+          const gx = tr.c + 0.9 + col*1.1, gy = tr.r + 1.2 + row*0.9;
+          svg += dropShadow(gx,gy,22,8,0);
+          svg += box3d(gx-0.33,gy-0.22,gx-0.3,gy-0.19,0,13,legC); svg += box3d(gx+0.3,gy+0.19,gx+0.33,gy+0.22,0,13,legC);
+          svg += box3d(gx-0.35,gy-0.24,gx+0.35,gy+0.24,13,2,deskWhite);
+          svg += box3d(gx-0.1,gy-0.03,gx+0.1,gy+0.0,15,7,C('#e8eaee','#b8bcc4','#cfd2d8')); // laptop
+          svg += chair(gx,gy+0.4,0,'N');
+        }
       }
-    }
+    });
   })();
 
-  // bermain: TV + PS5 di pojok (timur laut), beanbag di depannya, meja bilyard realistis di sisi selatan
+  // bermain: TV + PS5 di pojok, beanbag di depannya, meja bilyard
   svg += rug(13.4,3.7,16.0,5.9,0,'#8e5fb5');
-  // konsol TV
-  svg += cabinet(14.0,3.1,15.9,3.55,0,13,darkwood);
-  // TV flat panel (menghadap selatan) + layar menyala
-  svg += box3d(14.2,3.12,15.75,3.2,16,28,C('#0b0c10','#0b0c10','#0b0c10'));
-  svg += box3d(14.25,3.2,15.7,3.22,18,24,C('#3a7bd5','#2f6fc8','#2a5fae'));
-  svg += box3d(14.25,3.2,14.95,3.22,18,24,C('#5b9bf0','#4a8be0','#3f7cd0'));
-  svg += box3d(14.9,3.14,15.05,3.2,13,3,legC);   // tiang TV
-  // PS5 (putih, berdiri) + lampu + controller
-  svg += box3d(14.12,3.22,14.3,3.5,13,12,C('#f4f6fa','#e3e8f0','#cdd4df'));
-  svg += box3d(14.18,3.22,14.24,3.5,13,12,C('#14161c','#14161c','#14161c'));
-  svg += box3d(14.19,3.5,14.23,3.52,22,1.5,C('#3aa0ff','#3aa0ff','#3aa0ff'));
-  svg += box3d(14.45,3.3,14.6,3.42,13,2,C('#f4f6fa','#d9dee8','#cdd4df'));      // controller di konsol
-  svg += box3d(14.75,3.3,14.9,3.42,13,2,C('#f4f6fa','#d9dee8','#cdd4df'));
-  // beanbag di depan TV
+  item('tv-set','TV + PS5 + konsol',15.0,3.35,()=>{
+    svg += cabinet(14.0,3.1,15.9,3.55,0,13,darkwood);
+    svg += box3d(14.2,3.12,15.75,3.2,16,28,C('#0b0c10','#0b0c10','#0b0c10'));
+    svg += box3d(14.25,3.2,15.7,3.22,18,24,C('#3a7bd5','#2f6fc8','#2a5fae'));
+    svg += box3d(14.25,3.2,14.95,3.22,18,24,C('#5b9bf0','#4a8be0','#3f7cd0'));
+    svg += box3d(14.9,3.14,15.05,3.2,13,3,legC);   // tiang TV
+    svg += box3d(14.12,3.22,14.3,3.5,13,12,C('#f4f6fa','#e3e8f0','#cdd4df'));
+    svg += box3d(14.18,3.22,14.24,3.5,13,12,C('#14161c','#14161c','#14161c'));
+    svg += box3d(14.19,3.5,14.23,3.52,22,1.5,C('#3aa0ff','#3aa0ff','#3aa0ff'));
+    svg += box3d(14.45,3.3,14.6,3.42,13,2,C('#f4f6fa','#d9dee8','#cdd4df'));
+    svg += box3d(14.75,3.3,14.9,3.42,13,2,C('#f4f6fa','#d9dee8','#cdd4df'));
+  });
   function beanbag(c,r,col,sc){
     const p=project(c,r,0), k=sc||1;
     const dark=mixHex(col,'#000000',0.28), light=mixHex(col,'#ffffff',0.2);
@@ -918,22 +1000,21 @@ function buildScene(){
       `<path d="M${p.x-19*k},${p.y-8*k} C${p.x-18*k},${p.y-28*k} ${p.x+14*k},${p.y-32*k} ${p.x+19*k},${p.y-10*k} C${p.x+10*k},${p.y-2*k} ${p.x-10*k},${p.y-2*k} ${p.x-19*k},${p.y-8*k}Z" fill="${col}"/>`+
       `<ellipse cx="${p.x-2*k}" cy="${p.y-19*k}" rx="${11*k}" ry="${5*k}" fill="${light}" opacity=".8"/>`;
   }
-  svg += beanbag(14.35,4.75,'#d8612f',1) + beanbag(15.35,4.95,'#3f6fb0',1) + beanbag(14.9,5.5,'#6b4a35',0.95);
+  item('beanbag-1','Beanbag oranye',14.35,4.75,()=>{ svg += beanbag(14.35,4.75,'#d8612f',1); });
+  item('beanbag-2','Beanbag biru',15.35,4.95,()=>{ svg += beanbag(15.35,4.95,'#3f6fb0',1); });
+  item('beanbag-3','Beanbag cokelat',14.9,5.5,()=>{ svg += beanbag(14.9,5.5,'#6b4a35',0.95); });
 
-  // meja bilyard: kaki, apron kayu, rail, kain hijau, 6 kantong, bola, tongkat
-  (function(){
+  item('billiard','Meja bilyard + bola',13.95,7.6,()=>{
     const c1=12.9, r1=6.9, c2=15.0, r2=8.3, Z=16;
     svg += dropShadow((c1+c2)/2,(r1+r2)/2,58,22,0);
     [[c1+0.05,r1+0.05],[c2-0.2,r1+0.05],[c1+0.05,r2-0.2],[c2-0.2,r2-0.2]].forEach(([a,b])=>{ svg += box3d(a,b,a+0.15,b+0.15,0,Z,billiardRail); });
-    svg += box3d(c1,r1,c2,r2,Z,9,C('#6b4326','#4a2d17','#5a3920'));                    // body kayu
-    svg += box3d(c1+0.02,r1+0.02,c2-0.02,r2-0.02,Z+9,1.5,C('#3b2412','#2b1a0d','#33200f')); // bibir rail
-    svg += box3d(c1+0.14,r1+0.14,c2-0.14,r2-0.14,Z+9,1,C('#2f8f5b','#1f6a41','#287c4e'));   // kain hijau
+    svg += box3d(c1,r1,c2,r2,Z,9,C('#6b4326','#4a2d17','#5a3920'));
+    svg += box3d(c1+0.02,r1+0.02,c2-0.02,r2-0.02,Z+9,1.5,C('#3b2412','#2b1a0d','#33200f'));
+    svg += box3d(c1+0.14,r1+0.14,c2-0.14,r2-0.14,Z+9,1,C('#2f8f5b','#1f6a41','#287c4e'));
     const zf = Z+10.6;
-    // kantong
     [[c1+0.14,r1+0.14],[c2-0.14,r1+0.14],[c1+0.14,r2-0.14],[c2-0.14,r2-0.14],[(c1+c2)/2,r1+0.13],[(c1+c2)/2,r2-0.13]].forEach(([a,b])=>{
       const p=project(a,b,zf); svg += `<ellipse cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" rx="4.2" ry="2.2" fill="#0a0a0c"/>`;
     });
-    // bola (segitiga rak) + bola putih
     const cols=['#f2c230','#2f5fc0','#d33a2f','#6b3fa0','#f08a28','#2c9a52','#8a2a2a','#111111','#f2c230','#2f5fc0','#d33a2f','#6b3fa0','#f08a28','#2c9a52','#8a2a2a'];
     let n=0;
     for(let k=0;k<5;k++) for(let j=0;j<=k;j++){
@@ -942,54 +1023,79 @@ function buildScene(){
     }
     const cb=project(13.45,7.55,zf+1.5);
     svg += `<circle cx="${cb.x.toFixed(1)}" cy="${cb.y.toFixed(1)}" r="2.4" fill="#fafafa" stroke="#cfd3da" stroke-width=".4"/>`;
-    // tongkat di atas meja + rak tongkat di dinding barat
     svg += box3d(13.0,8.0,14.2,8.04,zf,1.2,C('#d9b073','#b58c4e','#c79d60'));
-    svg += box3d(12.08,6.2,12.12,6.24,0,40,C('#d9b073','#b58c4e','#c79d60'));
-    svg += box3d(12.08,6.5,12.12,6.54,0,40,C('#d9b073','#b58c4e','#c79d60'));
-    svg += box3d(12.08,6.8,12.12,6.84,0,40,C('#d9b073','#b58c4e','#c79d60'));
-    svg += box3d(12.02,6.1,12.18,7.0,12,2,billiardRail);
-  })();
-  // pelaksana: speaker + whiteboard (desks/chairs already drawn via AGENTS loop above)
-  svg += box3d(0.3,3.3,0.7,3.6,0,22, { top:'#394258', left:'#262c3c', right:'#2f3649' }); svg += rug(0.4,4.2,3.0,6.2,0,'#bfa3d9');
-  svg += box3d(0.2,6.4,2.7,6.55,8,24, whiteboard);
-
-  // dev/L&D: whiteboard mounted flush on the room's real top wall (it used to
-  // float mid-room, overlapping the agents), bookshelf tucked in the clear
-  // bottom-left corner away from every desk
-  svg += box3d(0.3,7.62,2.8,7.72,8,24, whiteboard);
-  svg += bookshelf(0.3,11.95,1.7,12.35,0,36); svg += rug(0.5,9.2,3.0,11.4,0,'#8fcfae');
-
-  /* floor 2 floor/walls were already drawn near the top of this function;
-     floor2 desks (koor/manager) use the same desk+chair already drawn by the
-     AGENTS loop above - no need to redraw here */
-
-  // meeting room (now bigger): IFP on the top wall (same treatment as the
-  // training room), oval wood table on black metal base + 6 chairs,
-  // plus a side credenza using the extra space
-  svg += box3d(6.6,0.02,8.6,0.12,FLOOR2_BASE+26,42, ifpScreen);
-  svg += box3d(6.75,0.04,8.45,0.10,FLOOR2_BASE+30,34, ifpGlow);
-  svg += rug(6.0,1.0,9.5,2.6,FLOOR2_BASE,'#7e97c9');
-  svg += dropShadow(7.75,1.78,52,20,FLOOR2_BASE);
-  svg += box3d(7.2,1.6,8.3,1.95,FLOOR2_BASE,12, blackMetalLeg);
-  svg += box3d(6.4,1.4,9.1,2.15,FLOOR2_BASE+12,3, meetingWood);
-  [[6.8,1.0,'S'],[7.75,0.95,'S'],[8.7,1.0,'S'],[6.8,2.55,'N'],[7.75,2.6,'N'],[8.7,2.55,'N']].forEach(([cx,cr,d])=>{
-    svg += chair(cx,cr,FLOOR2_BASE,d,chairDarkCushion);
   });
-  svg += cabinet(9.5,2.6,10.0,3.3,FLOOR2_BASE,22, darkwood); // digeser ke pojok supaya tidak menutup pintu timur Meeting
+  item('cue-rack','Rak tongkat bilyard',12.1,6.6,()=>{
+    [6.2,6.5,6.8].forEach(r=> svg += box3d(12.08,r,12.12,r+0.04,0,40,C('#d9b073','#b58c4e','#c79d60')));
+    svg += box3d(12.02,6.1,12.18,7.0,12,2,billiardRail);
+  });
 
-  // koor + manager offices: now facing the door (west wall), plus a guest
-  // chair on that same west side for anyone from the team who wants to
-  // konsul face-to-face
-  svg += cabinet(13.0,0.5,13.4,1.1,FLOOR2_BASE,34, metal); svg += rug(11.3,0.6,13.0,2.4,FLOOR2_BASE,'#7e9fd3');
-  svg += bookshelf(17.0,0.5,17.4,1.1,FLOOR2_BASE,42); svg += rug(15.0,0.6,16.7,2.4,FLOOR2_BASE,'#d9bf7a');
-  svg += chair(11.35,1.5,FLOOR2_BASE,'E',chairDarkCushion);
-  svg += chair(15.05,1.5,FLOOR2_BASE,'E',chairDarkCushion);
-  // printer
-  svg += box3d(9.3,10.0,9.7,10.4,0,0.1,legC);
-  svg += plant(8.7,10.5,0)+plant(13.5,11.4,0)+plant(3.9,6.6,0)+plant(0.4,7.0,0)+plant(9.8,0.3,0)+plant(16.3,3.2,0)+plant(12.0,9.0,0)+plant(5.5,0.2,FLOOR2_BASE)+plant(17.1,0.2,FLOOR2_BASE);
+  // pelaksana & dev
+  svg += rug(0.4,4.2,3.0,6.2,0,'#bfa3d9');
+  item('speaker-p','Speaker',0.5,3.45,()=>{ svg += box3d(0.3,3.3,0.7,3.6,0,22, { top:'#394258', left:'#262c3c', right:'#2f3649' }); });
+  item('whiteboard-p','Whiteboard Pelaksana',1.45,6.47,()=>{ svg += box3d(0.2,6.4,2.7,6.55,8,24, whiteboard); });
+  item('whiteboard-l','Whiteboard Dev',1.55,7.67,()=>{ svg += box3d(0.3,7.62,2.8,7.72,8,24, whiteboard); });
+  svg += rug(0.5,9.2,3.0,11.4,0,'#8fcfae');
+  item('bookshelf-l','Rak buku Dev',1.0,12.15,()=>{ svg += bookshelf(0.3,11.95,1.7,12.35,0,36); });
+
+  // meeting (lt.2)
+  svg += rug(6.0,1.0,9.5,2.6,FLOOR2_BASE,'#7e97c9');
+  item('meeting-ifp','IFP meeting',7.6,0.07,()=>{
+    svg += box3d(6.6,0.02,8.6,0.12,FLOOR2_BASE+26,42, ifpScreen);
+    svg += box3d(6.75,0.04,8.45,0.10,FLOOR2_BASE+30,34, ifpGlow);
+  });
+  item('meeting-table','Meja meeting + 6 kursi',7.75,1.78,()=>{
+    svg += dropShadow(7.75,1.78,52,20,FLOOR2_BASE);
+    svg += box3d(7.2,1.6,8.3,1.95,FLOOR2_BASE,12, blackMetalLeg);
+    svg += box3d(6.4,1.4,9.1,2.15,FLOOR2_BASE+12,3, meetingWood);
+    [[6.8,1.0,'S'],[7.75,0.95,'S'],[8.7,1.0,'S'],[6.8,2.55,'N'],[7.75,2.6,'N'],[8.7,2.55,'N']].forEach(([cx,cr,d])=>{
+      svg += chair(cx,cr,FLOOR2_BASE,d,chairDarkCushion);
+    });
+  });
+  item('meeting-cabinet','Lemari meeting',9.75,2.95,()=>{ svg += cabinet(9.5,2.6,10.0,3.3,FLOOR2_BASE,22, darkwood); });
+
+  // koordinator + manager (lt.2)
+  svg += rug(11.3,0.6,13.0,2.4,FLOOR2_BASE,'#7e9fd3');
+  svg += rug(15.0,0.6,16.7,2.4,FLOOR2_BASE,'#d9bf7a');
+  item('koor-cabinet','Lemari Koordinator',13.2,0.8,()=>{ svg += cabinet(13.0,0.5,13.4,1.1,FLOOR2_BASE,34, metal); });
+  item('manager-shelf','Rak buku Manager',17.2,0.8,()=>{ svg += bookshelf(17.0,0.5,17.4,1.1,FLOOR2_BASE,42); });
+  item('koor-guest','Kursi tamu Koordinator',11.35,1.5,()=>{ svg += chair(11.35,1.5,FLOOR2_BASE,'E',chairDarkCushion); });
+  item('manager-guest','Kursi tamu Manager',15.05,1.5,()=>{ svg += chair(15.05,1.5,FLOOR2_BASE,'E',chairDarkCushion); });
+
+  // tanaman
+  [[8.7,10.5,0],[13.5,11.4,0],[3.9,6.6,0],[0.4,7.0,0],[7.3,0.3,0],[16.3,3.2,0],[12.0,9.0,0],[5.5,0.2,FLOOR2_BASE],[17.1,0.2,FLOOR2_BASE]].forEach(([pc,pr,pz],i)=>{
+    item('plant-'+(i+1),'Tanaman '+(i+1),pc,pr,()=>{ svg += plant(pc,pr,pz); });
+  });
+
+  // dinding depan (rendah) digambar setelah furnitur, lalu penanda pintu masuk & pintu geser
+  svg += W1.front + W2.front;
+  svg += wallQuad(7.6, 13.2, 10.4, 13.2, 0, 34, '#ffd166', 0.5);
+  const frameCol = '#2f3b52', railCol = '#1c2535', panelCol = '#bcd4f0';
+  function drawSlidingDoor(key, d, z0){
+    const half = 0.42;
+    svg += `<g class="fdoor" data-door="${key}">`;
+    if (d.edge === 'top' || d.edge === 'bottom'){
+      svg += wallQuad(d.gx-half, d.gy, d.gx+half, d.gy, z0, 38, '#000', 0.001);
+      svg += wallQuad(d.gx-half, d.gy, d.gx+half, d.gy, z0+34, 4, railCol, 0.95);
+      svg += wallQuad(d.gx-half*0.95, d.gy, d.gx+half*0.2, d.gy, z0, 33, panelCol, 0.55);
+      svg += wallQuad(d.gx-half*0.95, d.gy, d.gx+half*0.2, d.gy, z0, 2, frameCol, 0.95);
+      svg += wallQuad(d.gx-half*0.95, d.gy, d.gx+half*0.2, d.gy, z0+31, 2, frameCol, 0.95);
+    } else {
+      svg += wallQuad(d.gx, d.gy-half, d.gx, d.gy+half, z0, 38, '#000', 0.001);
+      svg += wallQuad(d.gx, d.gy-half, d.gx, d.gy+half, z0+34, 4, railCol, 0.95);
+      svg += wallQuad(d.gx, d.gy-half*0.95, d.gx, d.gy+half*0.2, z0, 33, panelCol, 0.55);
+      svg += wallQuad(d.gx, d.gy-half*0.95, d.gx, d.gy+half*0.2, z0, 2, frameCol, 0.95);
+      svg += wallQuad(d.gx, d.gy-half*0.95, d.gx, d.gy+half*0.2, z0+31, 2, frameCol, 0.95);
+    }
+    if (EDIT.on){ const p = project(d.gx, d.gy, z0+1); svg += `<ellipse cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" rx="13" ry="6" fill="none" stroke="#ffb703" stroke-width="1.5" stroke-dasharray="3 2"/>`; }
+    svg += '</g>';
+  }
+  Object.entries(DOORS).forEach(([k,d])=> drawSlidingDoor('d1:'+k, d, 0));
+  Object.entries(DOORS2).forEach(([k,d])=> drawSlidingDoor('d2:'+k, d, FLOOR2_BASE));
 
   svg = svg.slice(0,rugMark) + RUGS.join('') + svg.slice(rugMark);
   document.getElementById('world-svg').innerHTML = svg;
+  markSel();
 }
 
 /* training seats (15) - trainees rendered as small lego-style characters,
@@ -1004,7 +1110,8 @@ function buildTrainingSeats(){
       const gx = tr.c + 0.9 + col*1.1, gy = tr.r + 1.2 + row*0.9;
       // sit at the chair's own spot (same offset the chair box below uses),
       // not standing at the desk's center
-      markers.push({ id:n, p: project(gx, gy+0.34, 13), color: TRAINEE_COLORS[(n-1)%TRAINEE_COLORS.length] });
+      const q = layoutPoint(LAYOUT.items['training-desks'], tr.c+3.1, tr.r+2.1, gx, gy+0.34);
+      markers.push({ id:n, p: project(q[0], q[1], 13), color: TRAINEE_COLORS[(n-1)%TRAINEE_COLORS.length] });
     }
   }
   return markers;
@@ -1913,13 +2020,22 @@ const viewport = document.getElementById('viewport');
 const world = document.getElementById('world');
 function applyTransform(){ world.style.transform = `translate(${panX}px,${panY}px) scale(${scale})`; }
 let dragging=false,lastX=0,lastY=0;
-viewport.addEventListener('pointerdown', e=>{ dragging=true; lastX=e.clientX; lastY=e.clientY; viewport.classList.add('dragging'); viewport.setPointerCapture(e.pointerId); });
+viewport.addEventListener('pointerdown', e=>{ if (e.target.closest && e.target.closest('.editPanel')) return; if (EDIT.on){ const g = e.target.closest && e.target.closest('.fitem,.fdoor'); if (g){ startEditDrag(e, g); return; } } dragging=true; lastX=e.clientX; lastY=e.clientY; viewport.classList.add('dragging'); viewport.setPointerCapture(e.pointerId); });
 viewport.addEventListener('pointermove', e=>{ if(!dragging) return; panX += (e.clientX-lastX); panY += (e.clientY-lastY); lastX=e.clientX; lastY=e.clientY; applyTransform(); });
 ['pointerup','pointercancel','pointerleave'].forEach(ev=> viewport.addEventListener(ev, ()=>{ dragging=false; viewport.classList.remove('dragging'); }));
 viewport.addEventListener('wheel', e=>{ e.preventDefault(); scale = clamp(scale + (e.deltaY>0?-0.08:0.08), 0.3, 1.8); applyTransform(); }, { passive:false });
 document.getElementById('zoomIn').onclick = ()=>{ scale=clamp(scale+0.12,0.3,1.8); applyTransform(); };
 document.getElementById('zoomOut').onclick = ()=>{ scale=clamp(scale-0.12,0.3,1.8); applyTransform(); };
 document.getElementById('zoomReset').onclick = ()=>{ scale=0.88; panX=40; panY=10; applyTransform(); };
+function rebuildWorld(){
+  buildScene();
+  buildDecor();
+  buildLabels();
+  TRAINING_SEATS = buildTrainingSeats();
+  recomputeAgentPositions();
+  renderAgents();
+  renderTrainingSeats(lastTrainingOcc);
+}
 function cycleTheme(){
   const keys = Object.keys(THEMES);
   THEME = keys[(keys.indexOf(THEME)+1)%keys.length];
@@ -1930,16 +2046,141 @@ function cycleTheme(){
 document.getElementById('btnTheme').onclick = cycleTheme;
 function rotateView(dir){
   rotIndex = (rotIndex + dir + 4) % 4;
-  buildScene();
-  buildDecor();
-  buildLabels();
-  TRAINING_SEATS = buildTrainingSeats();
-  recomputeAgentPositions();
-  renderAgents();
-  renderTrainingSeats(lastTrainingOcc);
+  rebuildWorld();
 }
 document.getElementById('rotateLeft').onclick = ()=> rotateView(-1);
 document.getElementById('rotateRight').onclick = ()=> rotateView(1);
+
+
+/* ============ EDIT LAYOUT: pindah & rotasi furnitur / pintu ============ */
+const EDIT = { on:false, sel:null };
+function saveLayout(){ try{ localStorage.setItem('boc-office-layout', JSON.stringify(LAYOUT)); }catch(e){} }
+function snap1(v){ return Math.round(v*10)/10; }
+function screenDeltaToGrid(dxp, dyp){
+  const dcs = (dxp/(TW/2) + dyp/(TH/2))/2, drs = (dyp/(TH/2) - dxp/(TW/2))/2;
+  switch(((rotIndex%4)+4)%4){
+    case 1: return [drs, -dcs];
+    case 2: return [-dcs, -drs];
+    case 3: return [-drs, dcs];
+    default: return [dcs, drs];
+  }
+}
+function doorObj(key){ const p = key.split(':'); return (p[0]==='d1'?DOORS:DOORS2)[p[1]]; }
+function doorRoom(key){ const p = key.split(':'); return (p[0]==='d1'?ROOMS1:ROOMS2).find(r=>r.id===p[1]); }
+function storeDoor(key){ const d = doorObj(key); LAYOUT.doors[key] = { gx:d.gx, gy:d.gy, edge:d.edge }; }
+function moveDoor(key, dc, dr){
+  const d = doorObj(key), rm = doorRoom(key);
+  const lim = (v,lo,hi)=> Math.max(lo, Math.min(hi, v));
+  if (d.edge==='top' || d.edge==='bottom') d.gx = lim(snap1(d.gx+dc), rm.c+0.6, rm.c+rm.w-0.6);
+  else d.gy = lim(snap1(d.gy+dr), rm.r+0.6, rm.r+rm.h-0.6);
+  storeDoor(key);
+}
+function rotateDoor(key){
+  const d = doorObj(key), rm = doorRoom(key), order = ['top','right','bottom','left'];
+  d.edge = order[(order.indexOf(d.edge)+1)%4];
+  if (d.edge==='top'){ d.gy = rm.r; d.gx = rm.c+rm.w/2; }
+  else if (d.edge==='bottom'){ d.gy = rm.r+rm.h; d.gx = rm.c+rm.w/2; }
+  else if (d.edge==='left'){ d.gx = rm.c; d.gy = rm.r+rm.h/2; }
+  else { d.gx = rm.c+rm.w; d.gy = rm.r+rm.h/2; }
+  storeDoor(key);
+}
+function itemSt(id){ return LAYOUT.items[id] || (LAYOUT.items[id] = { dx:0, dy:0, rot:0 }); }
+function moveItem(id, dc, dr){ const st = itemSt(id); st.dx = snap1((st.dx||0)+dc); st.dy = snap1((st.dy||0)+dr); }
+function rotateItem(id){ const st = itemSt(id); st.rot = ((st.rot|0)+1)%4; }
+function markSel(){
+  document.querySelectorAll('.fitem,.fdoor').forEach(el=>{
+    const on = EDIT.sel && ((EDIT.sel.type==='item' && el.dataset.id===EDIT.sel.id) || (EDIT.sel.type==='door' && el.dataset.door===EDIT.sel.key));
+    el.classList.toggle('sel', !!on);
+  });
+}
+function selValue(){ return !EDIT.sel ? '' : (EDIT.sel.type==='item' ? 'i|'+EDIT.sel.id : 'd|'+EDIT.sel.key); }
+function refreshEditPanel(){
+  const sel = document.getElementById('editSel');
+  let html = '<option value="">— pilih item / pintu —</option><optgroup label="Furnitur">';
+  ITEM_REG.forEach(it=>{ html += `<option value="i|${it.id}">${it.label}</option>`; });
+  html += '</optgroup><optgroup label="Pintu">';
+  Object.keys(DOORS).forEach(k=>{ const rm = ROOMS1.find(r=>r.id===k); html += `<option value="d|d1:${k}">Pintu: ${rm?rm.name:k}</option>`; });
+  Object.keys(DOORS2).forEach(k=>{ const rm = ROOMS2.find(r=>r.id===k); html += `<option value="d|d2:${k}">Pintu: ${rm?rm.name:k}</option>`; });
+  html += '</optgroup>';
+  sel.innerHTML = html; sel.value = selValue();
+}
+function setSel(v){
+  if (!v) EDIT.sel = null;
+  else { const p = v.split('|'); EDIT.sel = p[0]==='i' ? { type:'item', id:p[1] } : { type:'door', key:p[1] }; }
+  markSel(); const el = document.getElementById('editSel'); if (el) el.value = selValue();
+}
+function commitLayout(){
+  saveLayout(); applyAgentLayout(); rebuildWorld(); refreshEditPanel();
+}
+function nudgeSel(sx, sy, big){
+  if (!EDIT.sel) return;
+  const k = big ? 5 : 1;
+  const g = screenDeltaToGrid(sx*(TW/2)*0.2*k, sy*(TH/2)*0.2*k);
+  if (EDIT.sel.type==='item') moveItem(EDIT.sel.id, g[0], g[1]); else moveDoor(EDIT.sel.key, g[0], g[1]);
+  commitLayout();
+}
+function rotateSel(){
+  if (!EDIT.sel) return;
+  if (EDIT.sel.type==='item') rotateItem(EDIT.sel.id); else rotateDoor(EDIT.sel.key);
+  commitLayout();
+}
+function resetSel(){
+  if (!EDIT.sel) return;
+  if (EDIT.sel.type==='item') delete LAYOUT.items[EDIT.sel.id];
+  else { delete LAYOUT.doors[EDIT.sel.key]; applyDoorLayout(); }
+  commitLayout();
+}
+function resetAllLayout(){
+  LAYOUT = { items:{}, doors:{} }; applyDoorLayout(); commitLayout();
+}
+function setEditMode(on){
+  EDIT.on = on; if (!on) EDIT.sel = null;
+  document.body.classList.toggle('editing', on);
+  document.getElementById('btnEdit').classList.toggle('on', on);
+  document.getElementById('editPanel').style.display = on ? 'block' : 'none';
+  rebuildWorld(); refreshEditPanel();
+}
+document.getElementById('btnEdit').onclick = ()=> setEditMode(!EDIT.on);
+document.getElementById('epDone').onclick = ()=> setEditMode(false);
+document.getElementById('editSel').onchange = e=> setSel(e.target.value);
+document.getElementById('epRot').onclick = rotateSel;
+document.getElementById('epResetItem').onclick = resetSel;
+document.getElementById('epResetAll').onclick = ()=>{ if (confirm('Kembalikan semua furnitur & pintu ke posisi awal?')) resetAllLayout(); };
+document.querySelectorAll('#editPanel [data-mv]').forEach(b=>{ b.onclick = ()=>{ const p = b.dataset.mv.split(',').map(Number); nudgeSel(p[0], p[1], false); }; });
+document.addEventListener('keydown', e=>{
+  if (!EDIT.on || !EDIT.sel) return;
+  if (/INPUT|TEXTAREA|SELECT/.test((e.target.tagName||''))) return;
+  const big = e.shiftKey;
+  if (e.key==='ArrowLeft'){ e.preventDefault(); nudgeSel(-1,0,big); }
+  else if (e.key==='ArrowRight'){ e.preventDefault(); nudgeSel(1,0,big); }
+  else if (e.key==='ArrowUp'){ e.preventDefault(); nudgeSel(0,-1,big); }
+  else if (e.key==='ArrowDown'){ e.preventDefault(); nudgeSel(0,1,big); }
+  else if (e.key==='r' || e.key==='R'){ rotateSel(); }
+  else if (e.key==='Escape'){ setSel(''); }
+});
+let EDRAG = null;
+function startEditDrag(e, g){
+  const door = g.classList.contains('fdoor');
+  EDIT.sel = door ? { type:'door', key:g.dataset.door } : { type:'item', id:g.dataset.id };
+  markSel(); document.getElementById('editSel').value = selValue();
+  EDRAG = { g, sel:EDIT.sel, x0:e.clientX, y0:e.clientY, dxp:0, dyp:0, moved:false };
+  viewport.setPointerCapture(e.pointerId);
+  e.preventDefault();
+}
+viewport.addEventListener('pointermove', e=>{
+  if (!EDRAG) return;
+  EDRAG.dxp = (e.clientX-EDRAG.x0)/scale; EDRAG.dyp = (e.clientY-EDRAG.y0)/scale;
+  if (Math.abs(EDRAG.dxp)+Math.abs(EDRAG.dyp) > 3) EDRAG.moved = true;
+  if (EDRAG.moved) EDRAG.g.setAttribute('transform', `translate(${EDRAG.dxp.toFixed(1)} ${EDRAG.dyp.toFixed(1)})`);
+});
+viewport.addEventListener('pointerup', ()=>{
+  if (!EDRAG) return;
+  const d = EDRAG; EDRAG = null;
+  if (!d.moved) return;
+  const g = screenDeltaToGrid(d.dxp, d.dyp);
+  if (d.sel.type==='item') moveItem(d.sel.id, g[0], g[1]); else moveDoor(d.sel.key, g[0], g[1]);
+  commitLayout();
+});
 
 /* ============ INIT ============ */
 function init(){
