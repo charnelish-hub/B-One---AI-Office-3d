@@ -379,7 +379,7 @@ const DOORS = {
    room's west wall so Meeting -> Koordinator -> Manager read as one shared
    walkway, door to door. */
 const DOORS2 = {
-  meeting: { gx:5,    gy:1.8, edge:'left' },
+  meeting: { gx:10.5, gy:1.5, edge:'right' }, // di dinding timur Meeting, berhadapan dengan pintu Koordinator AI
   koor:    { gx:11,   gy:1.5, edge:'left' },
   manager: { gx:14.7, gy:1.5, edge:'left' },
 };
@@ -735,7 +735,7 @@ function buildScene(){
   [[6.8,1.0],[7.75,0.95],[8.7,1.0],[6.8,2.55],[7.75,2.6],[8.7,2.55]].forEach(([cx,cr])=>{
     svg += box3d(cx-0.18,cr-0.14,cx+0.18,cr+0.14,FLOOR2_BASE,13, chairWood);
   });
-  svg += box3d(9.5,0.4,10.0,1.1,FLOOR2_BASE,20, darkwood);
+  svg += box3d(9.5,2.6,10.0,3.3,FLOOR2_BASE,20, darkwood); // digeser ke pojok supaya tidak menutup pintu timur Meeting
 
   // koor + manager offices: now facing the door (west wall), plus a guest
   // chair on that same west side for anyone from the team who wants to
