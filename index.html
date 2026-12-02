@@ -701,10 +701,10 @@ try{ names = JSON.parse(localStorage.getItem('boc-office-names')||'{}'); }catch(
    now face the door on their room's west wall). */
 function chairOffset(dir){
   switch(dir){
-    case 'N': return { dc:0, dr:-0.42 };
-    case 'E': return { dc:0.42, dr:0 };
-    case 'W': return { dc:-0.42, dr:0 };
-    default:  return { dc:0, dr:0.42 }; // S
+    case 'N': return { dc:0, dr:-0.6 };
+    case 'E': return { dc:0.6, dr:0 };
+    case 'W': return { dc:-0.6, dr:0 };
+    default:  return { dc:0, dr:0.6 }; // S
   }
 }
 function recomputeAgentPositions(){
