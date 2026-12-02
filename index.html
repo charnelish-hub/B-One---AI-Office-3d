@@ -60,6 +60,32 @@
   .lego .body{animation:bob 2.2s ease-in-out infinite;}
   @keyframes bob{0%,100%{transform:translateY(0);}50%{transform:translateY(-2px);}}
   .lego{height:34px;}
+  .lego .fig{position:absolute;left:0;top:0;width:22px;height:34px;}
+  .lego.flip .fig{transform:scaleX(-1);}
+  .lego.back .head:after{display:none;}
+  .lego.back .head:before{top:-2.5px;height:13.5px;border-radius:4px 4px 3px 3px;}
+  .lego.walking .body{animation:bobw .36s ease-in-out infinite;}
+  .lego.walking .arm.l,.lego.walking .arm.r{transform-origin:50% 0;}
+  .lego.walking .arm.l{animation:armA .72s ease-in-out infinite;}
+  .lego.walking .arm.r{animation:armB .72s ease-in-out infinite;}
+  .lego.walking .legs i:nth-child(1){animation:legA .72s ease-in-out infinite;}
+  .lego.walking .legs i:nth-child(2){animation:legB .72s ease-in-out infinite;}
+  .lego .legs,.lego .arm{transition:height .3s ease;}
+  .lego.seated.working .arm.l{animation:typeA .5s ease-in-out infinite;}
+  .lego.seated.working .arm.r{animation:typeB .5s ease-in-out infinite;}
+  .lego.seated.working .head{animation:nodH 2.4s ease-in-out infinite;}
+  .lego.stretch .arm{animation:stretchA .9s ease-in-out 1;height:12px;}
+  .lego.stretch .body{animation:stretchB .9s ease-in-out 1;}
+  @keyframes typeA{0%,100%{transform:translateY(0);}50%{transform:translateY(-2px);}}
+  @keyframes typeB{0%,100%{transform:translateY(-2px);}50%{transform:translateY(0);}}
+  @keyframes nodH{0%,70%,100%{transform:translateY(0);}80%{transform:translateY(1px);}}
+  @keyframes stretchA{0%,100%{transform:rotate(0);}40%,60%{transform:rotate(150deg);}}
+  @keyframes stretchB{0%,100%{transform:translateY(0);}50%{transform:translateY(-2px);}}
+  @keyframes bobw{0%,100%{transform:translateY(0);}50%{transform:translateY(-1.5px);}}
+  @keyframes armA{0%,100%{transform:rotate(28deg);}50%{transform:rotate(-28deg);}}
+  @keyframes armB{0%,100%{transform:rotate(-28deg);}50%{transform:rotate(28deg);}}
+  @keyframes legA{0%,100%{transform:translateY(0);}50%{transform:translateY(-3px);}}
+  @keyframes legB{0%,100%{transform:translateY(-3px);}50%{transform:translateY(0);}}
   .lego .tag{position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:1px;}
   .lego .body{position:relative;width:22px;height:34px;margin:0 auto;}
   .lego .head{width:11px;height:11px;border-radius:3px;position:absolute;left:5.5px;top:0;background:#f6c744;box-shadow:inset 0 -2px 0 rgba(0,0,0,.12);}
@@ -729,6 +755,7 @@ function recomputeAgentPositions(){
     const z = a.g.elev;  // kaki menapak lantai (duduk: kaki menggantung di depan kursi)
     const p = project(gx, gy, z);
     a.seatPos = { x:p.x, y:p.y };
+    a.face = faceDesk(a);
     a.pos = { x:p.x, y:p.y };
     if (a.currentTask === undefined) a.currentTask = a.tasks[0];
   });
@@ -1281,16 +1308,31 @@ function legoHtml(a){
   // sit a touch lower so they read as sitting in the chair, not standing on it
   const legsHtml = `<div class="legs"><i></i><i></i></div>`;
   return `
-    <div class="body">
+    <div class="body"><div class="fig">
       ${legsHtml}
       <div class="arm l" style="background:${a.color}"></div><div class="arm r" style="background:${a.color}"></div>
       <div class="torso" style="background:${a.color}"></div>
       <div class="head"></div>
-    </div>
+    </div></div>
     <div class="ring"></div>
     <div class="statusdot ${a.status}"></div>
     <div class="task">${a.currentTask}</div>
     <div class="tag">${a.name}</div>`;
+}
+function isSitting(a){ return !!(a.seated && !a.walking && a.seatPos && Math.abs(a.pos.x-a.seatPos.x)<1.5 && Math.abs(a.pos.y-a.seatPos.y)<1.5); }
+function legoClass(a){
+  const f = a.face || {};
+  return 'lego' + (isSitting(a) ? ' seated' : '') + (a.walking ? ' walking' : '') + (isSitting(a) && a.status==='running' ? ' working' : '') + (f.back ? ' back' : '') + (f.flip ? ' flip' : '');
+}
+function faceFromScreen(dx, dy){ return { back: dy < -0.5, flip: dx < 0 }; }
+function faceGrid(a, vc, vr){
+  const p0 = project(a.g.gx, a.g.gy, 0), p1 = project(a.g.gx+vc, a.g.gy+vr, 0);
+  return faceFromScreen(p1.x-p0.x, p1.y-p0.y);
+}
+function faceDesk(a){
+  if (a.room === 'lobby') return faceGrid(a, 0, 1);       // resepsionis menghadap tamu (selatan)
+  const off = chairOffset(a.dir);
+  return faceGrid(a, -off.dc, -off.dr);                  // menghadap meja
 }
 function renderAgents(){
   const world = document.getElementById('world');
@@ -1303,7 +1345,7 @@ function renderAgents(){
       el.onclick = () => openAgentDetail(a.id);
       world.appendChild(el);
     }
-    el.className = 'lego' + (a.seated ? ' seated' : '');
+    el.className = legoClass(a);
     el.style.left = a.pos.x+'px';
     el.style.top = a.pos.y+'px';
     el.innerHTML = legoHtml(a);
@@ -2029,11 +2071,23 @@ function moveStep(a, x, y, cb){
   const dist = Math.sqrt(dx*dx + dy*dy);
   const dur = dist < 2 ? 0 : clamp(dist / WALK_SPEED, 0.7, 6);
   a.pos = { x, y };
+  if (dur > 0){ a.walking = true; a.face = faceFromScreen(dx, dy); }
   if (el){
     el.style.transition = dur ? `left ${dur}s linear, top ${dur}s linear` : 'none';
     el.style.left = x + 'px'; el.style.top = y + 'px';
+    el.className = legoClass(a);
   }
-  if (dur <= 0) { cb && cb(); } else { setTimeout(()=>cb && cb(), dur*1000); }
+  const fin = ()=>{
+    const atSeat = a.seatPos && Math.abs(x-a.seatPos.x) < 1.5 && Math.abs(y-a.seatPos.y) < 1.5;
+    if (a.walkTok === tok){
+      const more = cb && cb.length === 0 && cb.__chain;
+      a.walking = false; if (atSeat) a.face = faceDesk(a);
+      const e2 = document.getElementById('lego-'+a.id); if (e2) e2.className = legoClass(a);
+    }
+    cb && cb();
+  };
+  const tok = (a.walkTok = (a.walkTok||0) + 1);
+  if (dur <= 0) { a.walking = false; if (el) el.className = legoClass(a); cb && cb(); } else { setTimeout(fin, dur*1000); }
 }
 function walkPath(a, points, onDone){
   let i = 0;
@@ -2074,13 +2128,13 @@ function nudge(){
   // small in-place shuffle at the desk - short hop, not a corridor walk
   const pool = AGENTS.filter(a => !a.onBreak);
   const a = pool[Math.floor(Math.random()*pool.length)];
-  const target = { x: a.seatPos.x + (Math.random()*16-8), y: a.seatPos.y + (Math.random()*10-5) };
+  const el = document.getElementById('lego-'+a.id);
   if (Math.random() < 0.5){
     a.currentTask = a.tasks[Math.floor(Math.random()*a.tasks.length)];
     renderAgents();
     refreshOpenPanels(a.id);
   }
-  moveStep(a, target.x, target.y);
+  if (el && !a.walking){ el.classList.add('stretch'); setTimeout(()=>el.classList.remove('stretch'), 950); }  // peregangan di kursi, tidak bergeser
 }
 
 function sendOnBreak(){
