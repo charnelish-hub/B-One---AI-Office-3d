@@ -482,34 +482,45 @@ function floorFillOld(c0,r0,w,h,z,colA,colB){
   }
   return out;
 }
-function wallsAround(rm,z0){
-  // glass partition "sekat" with aluminum-look frame mullions + top/bottom rails,
-  // like the office-partition reference image
-  let out='';
-  const frame = THM().frame;
-  const edges = [
-    { c1:rm.c, r1:rm.r, c2:rm.c+rm.w, r2:rm.r, op:0.30 },
-    { c1:rm.c, r1:rm.r+rm.h, c2:rm.c+rm.w, r2:rm.r+rm.h, op:0.30 },
-    { c1:rm.c, r1:rm.r, c2:rm.c, r2:rm.r+rm.h, op:0.38 },
-    { c1:rm.c+rm.w, r1:rm.r, c2:rm.c+rm.w, r2:rm.r+rm.h, op:0.38 },
-  ];
-  edges.forEach(e=>{
-    out += wallQuad(e.c1,e.r1,e.c2,e.r2,z0,42,THM().glass,Math.min(1,e.op*THM().gop*(THM().gop<1?1:1)));
-    out += wallQuad(e.c1,e.r1,e.c2,e.r2,z0,3,frame,0.85);
-    out += wallQuad(e.c1,e.r1,e.c2,e.r2,z0+39,3,frame,0.85);
+function wallsAll(rooms,z0){
+  // Sekat kaca: dinding belakang (utara/barat) tinggi, dinding depan (selatan/timur)
+  // lebih rendah supaya isi ruangan tetap terlihat. Sisi yang dipakai bersama dua ruangan
+  // hanya digambar sekali (pakai versi tinggi).
+  const T = THM(), frame = T.frame, HF = 30, SILL = 8;
+  const map = new Map();
+  rooms.forEach(rm=>{
+    [
+      { c1:rm.c, r1:rm.r, c2:rm.c+rm.w, r2:rm.r, tall:true },
+      { c1:rm.c, r1:rm.r, c2:rm.c, r2:rm.r+rm.h, tall:true },
+      { c1:rm.c, r1:rm.r+rm.h, c2:rm.c+rm.w, r2:rm.r+rm.h, tall:false },
+      { c1:rm.c+rm.w, r1:rm.r, c2:rm.c+rm.w, r2:rm.r+rm.h, tall:false },
+    ].forEach(e=>{
+      const k = [e.c1,e.r1,e.c2,e.r2].map(v=>v.toFixed(2)).join(',');
+      const prev = map.get(k);
+      if (!prev) map.set(k, e); else if (e.tall) prev.tall = true;
+    });
+  });
+  const list = [...map.values()].sort((a,b)=> (b.tall-a.tall));
+  let out='', posts = new Map();
+  list.forEach(e=>{
+    const H = e.tall ? 42 : HF;
     const horizontal = (e.r1===e.r2);
+    const op = (horizontal ? 0.30 : 0.38) * T.gop;
+    out += wallQuad(e.c1,e.r1,e.c2,e.r2,z0,H,T.glass,Math.min(1,op));
+    if (!e.tall) out += wallQuad(e.c1,e.r1,e.c2,e.r2,z0,SILL,frame,0.92);       // sill solid
+    out += wallQuad(e.c1,e.r1,e.c2,e.r2,z0+H-2.5,2.5,frame,0.92);               // top rail
+    if (e.tall) out += wallQuad(e.c1,e.r1,e.c2,e.r2,z0,3,frame,0.9);            // base rail
     const span = horizontal ? Math.abs(e.c2-e.c1) : Math.abs(e.r2-e.r1);
-    const segs = Math.max(2, Math.round(span));
+    const segs = Math.max(1, Math.round(span/1.4));
     for(let i=1;i<segs;i++){
-      const t = i/segs;
-      if (horizontal){
-        const fc = e.c1 + (e.c2-e.c1)*t;
-        out += wallQuad(fc-0.025, e.r1, fc+0.025, e.r1, z0, 42, frame, 0.85);
-      } else {
-        const fr = e.r1 + (e.r2-e.r1)*t;
-        out += wallQuad(e.c1, fr-0.025, e.c1, fr+0.025, z0, 42, frame, 0.85);
-      }
+      const t=i/segs;
+      if (horizontal){ const fc=e.c1+(e.c2-e.c1)*t; out += wallQuad(fc-0.02,e.r1,fc+0.02,e.r1,z0,H,frame,0.9); }
+      else { const fr=e.r1+(e.r2-e.r1)*t; out += wallQuad(e.c1,fr-0.02,e.c1,fr+0.02,z0,H,frame,0.9); }
     }
+    posts.set(e.c1+','+e.r1, [e.c1,e.r1,H]); posts.set(e.c2+','+e.r2, [e.c2,e.r2,H]);
+  });
+  posts.forEach(([c,r,H])=>{
+    out += box3d(c-0.045,r-0.045,c+0.045,r+0.045,z0,Math.max(H,42),{top:frame,left:frame,right:frame});
   });
   return out;
 }
@@ -621,7 +632,7 @@ function buildScene(){
   svg += slab(PATH2,FLOOR2_BASE-1,10);
   svg += floorFill(PATH1.c, PATH1.r, PATH1.w, PATH1.h, 0, THM().corA, THM().corB); // corridor
   ROOMS1.forEach(rm=> svg += floorFill(rm.c, rm.r, rm.w, rm.h, 0, rm.floor, rm.floor2));
-  ROOMS1.forEach(rm=> svg += wallsAround(rm, 0));
+  svg += wallsAll(ROOMS1, 0);
 
   /* --- floor 2 base (floor + walls drawn early so furniture/agents painted
      later are not hidden underneath them). PATH2 now starts at the meeting
@@ -629,7 +640,7 @@ function buildScene(){
      stretch left of the meeting room, which has no room on it. --- */
   svg += floorFill(PATH2.c, PATH2.r, PATH2.w, PATH2.h, FLOOR2_BASE, THM().corA, THM().corB);
   ROOMS2.forEach(rm=> svg += floorFill(rm.c, rm.r, rm.w, rm.h, FLOOR2_BASE, rm.floor, rm.floor2));
-  ROOMS2.forEach(rm=> svg += wallsAround(rm, FLOOR2_BASE));
+  svg += wallsAll(ROOMS2, FLOOR2_BASE);
 
   /* entrance door marker (front wall opening) */
   svg += wallQuad(7.6, 13.2, 10.4, 13.2, 0, 34, '#ffd166', 0.5);
@@ -787,10 +798,17 @@ function buildScene(){
   svg += coffeeTable(7.7,12.35,0);
   svg += box3d(8.9,11.2,9.0,11.3,0,0.1,legC);
   (function(){
-    const lp = project(5, 11.3, 30);
-    svg += `<image href="data:image/png;base64,${LOGO_B64}" x="${(lp.x-55).toFixed(1)}" y="${(lp.y-34).toFixed(1)}" width="110" height="29" preserveAspectRatio="xMidYMid meet"/>`;
+    // logo ditempel pada dinding barat lobby (bidang c=5), mengikuti kemiringan dinding
+    if (((rotIndex%4)+4)%4 !== 0) return;
+    const r0 = 10.45, r1 = 12.75, zTop = 40, zBot = 12;
+    const P0 = project(5, r1, zTop), P1 = project(5, r0, zTop); // kiri→kanan di layar
+    const wpx = 220, hpx = wpx*(0x44/0x104)*1; // aspect logo ~ 260:68
+    const sx = (P1.x-P0.x)/wpx, sy = (P1.y-P0.y)/wpx, sv = (zTop-zBot)/68;
+    const m = `matrix(${sx.toFixed(4)} ${sy.toFixed(4)} 0 ${sv.toFixed(4)} ${P0.x.toFixed(1)} ${P0.y.toFixed(1)})`;
+    const A=project(5,r0-0.12,zTop+5), B=project(5,r1+0.12,zTop+5), Cc=project(5,r1+0.12,zBot-5), D=project(5,r0-0.12,zBot-5);
+    svg += poly([A,B,Cc,D], '#ffffff', 'opacity="0.95" stroke="#d8cfbb" stroke-width="1"');
+    svg += `<g transform="${m}"><image href="data:image/png;base64,${LOGO_B64}" x="0" y="0" width="${wpx}" height="68" preserveAspectRatio="xMidYMid meet"/></g>`;
   })();
-
   // diskusi: two small café tables (wood) + dark cushion chairs
   svg += rug(9.2,10.5,12.8,12.6,0,'#a9d6cf');
   [[9.75,11.2],[11.15,11.3]].forEach(([tx,ty])=>{
@@ -830,22 +848,61 @@ function buildScene(){
     }
   })();
 
-  // bermain: billiard table (blue felt + dark rail), wall-mounted TV, beanbags, snack bar
-  svg += dropShadow(13.35,4.2,46,20);
-  svg += box3d(12.4,3.5,14.3,4.9,0,6, billiardRail);
-  svg += box3d(12.55,3.65,14.15,4.75,6,8, billiardFelt);
-  svg += box3d(15.5,3.2,15.95,3.55,38,46, screenDark);
-  svg += rug(14.2,4.9,16,6.4,0,'#8e5fb5');
-  svg += box3d(14.5,5.0,15.1,5.5,0,16, beanbagBrown);
-  svg += box3d(14.6,5.05,15.0,5.45,16,4, beanbagBrown);
-  svg += box3d(15.2,5.3,15.8,5.8,0,14, C('#3f6fb0','#2d507f','#365f98'));
-  svg += box3d(15.3,5.35,15.7,5.75,14,4, C('#3f6fb0','#2d507f','#365f98'));
-  svg += cabinet(12.5,6.3,13.7,6.65,0,22,darkwood);
-  svg += box3d(12.6,6.35,12.8,6.5,22,6,C('#d8612f','#a8441f','#c25327'));
-  svg += box3d(13.2,6.35,13.4,6.5,22,8,C('#f2c14e','#b8922f','#d6a93d'));
-  svg += box3d(15.3,3.3,15.9,3.6,0,3,legC); // tv console
-  // cue sticks rack
-  svg += box3d(12.2,3.0,12.26,4.8,18,2,C('#c9a46a','#9c7d4d','#b38f5c'));
+  // bermain: TV + PS5 di pojok (timur laut), beanbag di depannya, meja bilyard realistis di sisi selatan
+  svg += rug(13.4,3.7,16.0,5.9,0,'#8e5fb5');
+  // konsol TV
+  svg += cabinet(14.0,3.1,15.9,3.55,0,13,darkwood);
+  // TV flat panel (menghadap selatan) + layar menyala
+  svg += box3d(14.2,3.12,15.75,3.2,16,28,C('#0b0c10','#0b0c10','#0b0c10'));
+  svg += box3d(14.25,3.2,15.7,3.22,18,24,C('#3a7bd5','#2f6fc8','#2a5fae'));
+  svg += box3d(14.25,3.2,14.95,3.22,18,24,C('#5b9bf0','#4a8be0','#3f7cd0'));
+  svg += box3d(14.9,3.14,15.05,3.2,13,3,legC);   // tiang TV
+  // PS5 (putih, berdiri) + lampu + controller
+  svg += box3d(14.12,3.22,14.3,3.5,13,12,C('#f4f6fa','#e3e8f0','#cdd4df'));
+  svg += box3d(14.18,3.22,14.24,3.5,13,12,C('#14161c','#14161c','#14161c'));
+  svg += box3d(14.19,3.5,14.23,3.52,22,1.5,C('#3aa0ff','#3aa0ff','#3aa0ff'));
+  svg += box3d(14.45,3.3,14.6,3.42,13,2,C('#f4f6fa','#d9dee8','#cdd4df'));      // controller di konsol
+  svg += box3d(14.75,3.3,14.9,3.42,13,2,C('#f4f6fa','#d9dee8','#cdd4df'));
+  // beanbag di depan TV
+  function beanbag(c,r,col,sc){
+    const p=project(c,r,0), k=sc||1;
+    const dark=mixHex(col,'#000000',0.28), light=mixHex(col,'#ffffff',0.2);
+    return `<ellipse cx="${p.x}" cy="${p.y+2}" rx="${22*k}" ry="${9*k}" fill="${THM().shadow}" opacity=".2"/>`+
+      `<ellipse cx="${p.x}" cy="${p.y-6*k}" rx="${19*k}" ry="${11*k}" fill="${dark}"/>`+
+      `<path d="M${p.x-19*k},${p.y-8*k} C${p.x-18*k},${p.y-28*k} ${p.x+14*k},${p.y-32*k} ${p.x+19*k},${p.y-10*k} C${p.x+10*k},${p.y-2*k} ${p.x-10*k},${p.y-2*k} ${p.x-19*k},${p.y-8*k}Z" fill="${col}"/>`+
+      `<ellipse cx="${p.x-2*k}" cy="${p.y-19*k}" rx="${11*k}" ry="${5*k}" fill="${light}" opacity=".8"/>`;
+  }
+  svg += beanbag(14.35,4.75,'#d8612f',1) + beanbag(15.35,4.95,'#3f6fb0',1) + beanbag(14.9,5.5,'#6b4a35',0.95);
+
+  // meja bilyard: kaki, apron kayu, rail, kain hijau, 6 kantong, bola, tongkat
+  (function(){
+    const c1=12.9, r1=6.9, c2=15.0, r2=8.3, Z=16;
+    svg += dropShadow((c1+c2)/2,(r1+r2)/2,58,22,0);
+    [[c1+0.05,r1+0.05],[c2-0.2,r1+0.05],[c1+0.05,r2-0.2],[c2-0.2,r2-0.2]].forEach(([a,b])=>{ svg += box3d(a,b,a+0.15,b+0.15,0,Z,billiardRail); });
+    svg += box3d(c1,r1,c2,r2,Z,9,C('#6b4326','#4a2d17','#5a3920'));                    // body kayu
+    svg += box3d(c1+0.02,r1+0.02,c2-0.02,r2-0.02,Z+9,1.5,C('#3b2412','#2b1a0d','#33200f')); // bibir rail
+    svg += box3d(c1+0.14,r1+0.14,c2-0.14,r2-0.14,Z+9,1,C('#2f8f5b','#1f6a41','#287c4e'));   // kain hijau
+    const zf = Z+10.6;
+    // kantong
+    [[c1+0.14,r1+0.14],[c2-0.14,r1+0.14],[c1+0.14,r2-0.14],[c2-0.14,r2-0.14],[(c1+c2)/2,r1+0.13],[(c1+c2)/2,r2-0.13]].forEach(([a,b])=>{
+      const p=project(a,b,zf); svg += `<ellipse cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" rx="4.2" ry="2.2" fill="#0a0a0c"/>`;
+    });
+    // bola (segitiga rak) + bola putih
+    const cols=['#f2c230','#2f5fc0','#d33a2f','#6b3fa0','#f08a28','#2c9a52','#8a2a2a','#111111','#f2c230','#2f5fc0','#d33a2f','#6b3fa0','#f08a28','#2c9a52','#8a2a2a'];
+    let n=0;
+    for(let k=0;k<5;k++) for(let j=0;j<=k;j++){
+      const p=project(14.15+k*0.085, 7.6+(j-k/2)*0.092, zf+1.5);
+      svg += `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="2.4" fill="${cols[n++]}"/><circle cx="${(p.x-0.7).toFixed(1)}" cy="${(p.y-0.8).toFixed(1)}" r=".7" fill="#fff" opacity=".7"/>`;
+    }
+    const cb=project(13.45,7.55,zf+1.5);
+    svg += `<circle cx="${cb.x.toFixed(1)}" cy="${cb.y.toFixed(1)}" r="2.4" fill="#fafafa" stroke="#cfd3da" stroke-width=".4"/>`;
+    // tongkat di atas meja + rak tongkat di dinding barat
+    svg += box3d(13.0,8.0,14.2,8.04,zf,1.2,C('#d9b073','#b58c4e','#c79d60'));
+    svg += box3d(12.08,6.2,12.12,6.24,0,40,C('#d9b073','#b58c4e','#c79d60'));
+    svg += box3d(12.08,6.5,12.12,6.54,0,40,C('#d9b073','#b58c4e','#c79d60'));
+    svg += box3d(12.08,6.8,12.12,6.84,0,40,C('#d9b073','#b58c4e','#c79d60'));
+    svg += box3d(12.02,6.1,12.18,7.0,12,2,billiardRail);
+  })();
   // pelaksana: speaker + whiteboard (desks/chairs already drawn via AGENTS loop above)
   svg += box3d(0.3,3.3,0.7,3.6,0,22, { top:'#394258', left:'#262c3c', right:'#2f3649' }); svg += rug(0.4,4.2,3.0,6.2,0,'#bfa3d9');
   svg += box3d(0.2,6.4,2.7,6.55,26,30, whiteboard);
