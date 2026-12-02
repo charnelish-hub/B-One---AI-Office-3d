@@ -9,6 +9,13 @@
     --text:#e7ecf7; --muted:#8893a8;
     --good:#34d399; --warn:#f5b942; --bad:#f06464; --idle:#64748b;
   }
+  body[data-theme="terang"]{--bg:#f4efe6;--panel:#fffaf0;--panel2:#f1e9d9;--border:#ddd2bb;--text:#2f2a20;--muted:#7a7160;}
+  body[data-theme="blueprint"]{--bg:#0a1b33;--panel:#0e2444;--panel2:#12305a;--border:#24508a;--text:#dcecff;--muted:#8fb2dd;}
+  body[data-theme="blueprint"] .viewport{background:radial-gradient(ellipse at 50% 30%, #164a86 0%, #0a2548 80%);}
+  body[data-theme="gelap"] .viewport{background:radial-gradient(ellipse at 50% 10%, #171e30 0%, #0a0d14 72%);}
+  body[data-theme="gelap"] .roomLabel,body[data-theme="blueprint"] .roomLabel{color:#fff;background:rgba(10,14,22,.6);box-shadow:none;}
+  body[data-theme="terang"] .legend{background:rgba(255,250,240,.95);box-shadow:0 2px 10px rgba(80,60,30,.2);}
+  body[data-theme="terang"] .legend .hint{color:#8a7f68;}
   *{box-sizing:border-box;}
   body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif;height:100vh;overflow:hidden;}
   .app{display:flex;flex-direction:column;height:100vh;}
@@ -212,6 +219,7 @@
         <button id="btnCreateTask" class="wide" title="Berikan tugas baru — AI agent otomatis berkoordinasi sesuai job desk">➕ Tugas</button>
         <button id="btnDashboard" class="wide" title="Tampilkan/sembunyikan panel Tugas Diberikan & Aktivitas AI Agent">📋 Koordinasi</button>
         <button id="btnProfile" class="wide" title="Dashboard profil semua AI agent">👤 Profil</button>
+        <button id="btnTheme" class="wide" title="Ganti tema tampilan (Terang / Gelap / Blueprint)">🎨 Tema: Terang</button>
         <button id="btnActivityLog" class="wide" title="Lihat riwayat lengkap semua aktivitas & notifikasi">🕑 Log</button>
         <span class="controlsDivider"></span>
         <button id="rotateLeft" title="Putar 3D ke kiri">⟲</button>
@@ -359,6 +367,17 @@
 </div>
 
 <script>
+/* ============ THEME ============ */
+const THEMES = {
+  terang:   { label:'Terang',   tint:0.55, tintA:'#e8c99a', tintB:'#dcbb88', stroke:'rgba(120,80,40,.18)', corA:'#d8b88a', corB:'#cfae80', frame:'#f4f1ea', glass:'#cfe6f2', gop:1.0, slabL:'#d9ccb0', slabR:'#e8dcc2', slabT:'#f3ead6', slabS:'#fff', shadow:'#5a4630', rug:.85 },
+  gelap:    { label:'Gelap',    tint:0,    tintA:'#000', tintB:'#000', stroke:'none', corA:'#9aa0ad', corB:'#8f95a2', frame:'#3c4760', glass:'#dce8ff', gop:0.6, slabL:'#1d2433', slabR:'#262e42', slabT:'#2f384d', slabS:'#3d4863', shadow:'#000', rug:.6 },
+  blueprint:{ label:'Blueprint',tint:0.7,  tintA:'#2f6fb5', tintB:'#2a63a6', stroke:'rgba(190,225,255,.35)', corA:'#2b5f9e', corB:'#265791', frame:'#bfe0ff', glass:'#7fb5ee', gop:1.0, slabL:'#12315a', slabR:'#183b6b', slabT:'#1d4577', slabS:'#6fa8e6', shadow:'#02101f', rug:.5 },
+};
+let THEME = 'terang';
+try { const t = localStorage.getItem('officeTheme'); if (t && THEMES[t]) THEME = t; } catch(e){}
+function THM(){ return THEMES[THEME]; }
+function applyThemeAttr(){ document.body.dataset.theme = THEME; const b=document.getElementById('btnTheme'); if(b) b.textContent = '🎨 Tema: ' + THM().label; }
+
 /* ============ ISOMETRIC ENGINE ============ */
 const TW = 58, TH = 29, originX = 560, originY = 160;
 const FLOOR2_BASE = 165; // elevation offset for the 2nd floor
@@ -434,7 +453,7 @@ function box3d(c1,r1,c2,r2,z0,h,colors){
 }
 function dropShadow(c,r,rx,ry,z0){
   const p = project(c,r,(z0||0)+0.5);
-  return `<ellipse cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" rx="${rx}" ry="${ry}" fill="#5a4630" opacity="0.18"/>`;
+  return `<ellipse cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" rx="${rx}" ry="${ry}" fill="${THM().shadow}" opacity="0.18"/>`;
 }
 function wallQuad(c1,r1,c2,r2,z0,h,fill,opacity){
   const p1=project(c1,r1,z0), p2=project(c2,r2,z0), p3=project(c2,r2,z0+h), p4=project(c1,r1,z0+h);
@@ -447,10 +466,11 @@ function mixHex(a,b,t){
 }
 function floorFill(c0,r0,w,h,z,colA,colB){
   let out='';
-  colA = mixHex(colA,'#e8c99a',0.55); colB = mixHex(colB,'#dcbb88',0.55); // warm wood tint over pastel
+  const T = THM();
+  if (T.tint>0){ colA = mixHex(colA,T.tintA,T.tint); colB = mixHex(colB,T.tintB,T.tint); }
   for(let r=0;r<h;r++) for(let c=0;c<w;c++){
     const N=project(c0+c,r0+r,z), E=project(c0+c+1,r0+r,z), S=project(c0+c+1,r0+r+1,z), W=project(c0+c,r0+r+1,z);
-    out += poly([N,E,S,W], r%2===0 ? colA : colB, 'stroke="rgba(120,80,40,.18)" stroke-width=".6"');
+    out += T.tint>0 ? poly([N,E,S,W], r%2===0 ? colA : colB, `stroke="${T.stroke}" stroke-width=".6"`) : poly([N,E,S,W], (c+r)%2===0 ? colA : colB);
   }
   return out;
 }
@@ -466,7 +486,7 @@ function wallsAround(rm,z0){
   // glass partition "sekat" with aluminum-look frame mullions + top/bottom rails,
   // like the office-partition reference image
   let out='';
-  const frame = '#f4f1ea';
+  const frame = THM().frame;
   const edges = [
     { c1:rm.c, r1:rm.r, c2:rm.c+rm.w, r2:rm.r, op:0.30 },
     { c1:rm.c, r1:rm.r+rm.h, c2:rm.c+rm.w, r2:rm.r+rm.h, op:0.30 },
@@ -474,7 +494,7 @@ function wallsAround(rm,z0){
     { c1:rm.c+rm.w, r1:rm.r, c2:rm.c+rm.w, r2:rm.r+rm.h, op:0.38 },
   ];
   edges.forEach(e=>{
-    out += wallQuad(e.c1,e.r1,e.c2,e.r2,z0,42,'#cfe6f2',e.op);
+    out += wallQuad(e.c1,e.r1,e.c2,e.r2,z0,42,THM().glass,Math.min(1,e.op*THM().gop*(THM().gop<1?1:1)));
     out += wallQuad(e.c1,e.r1,e.c2,e.r2,z0,3,frame,0.85);
     out += wallQuad(e.c1,e.r1,e.c2,e.r2,z0+39,3,frame,0.85);
     const horizontal = (e.r1===e.r2);
@@ -595,11 +615,11 @@ function buildScene(){
   function slab(p,z,th){
     const a=project(p.c-0.5,p.r-0.5,z), b=project(p.c+p.w+0.5,p.r-0.5,z), c2=project(p.c+p.w+0.5,p.r+p.h+0.5,z), d=project(p.c-0.5,p.r+p.h+0.5,z);
     const dn=q=>({x:q.x,y:q.y+th});
-    return poly([d,c2,dn(c2),dn(d)],'#d9ccb0')+poly([c2,b,dn(b),dn(c2)],'#e8dcc2')+poly([a,b,c2,d],'#f3ead6','stroke="#fff" stroke-width="1.5"');
+    return poly([d,c2,dn(c2),dn(d)],THM().slabL)+poly([c2,b,dn(b),dn(c2)],THM().slabR)+poly([a,b,c2,d],THM().slabT,`stroke="${THM().slabS}" stroke-width="1.5"`);
   }
   svg += slab(PATH1,-1,14);
   svg += slab(PATH2,FLOOR2_BASE-1,10);
-  svg += floorFill(PATH1.c, PATH1.r, PATH1.w, PATH1.h, 0, '#d8b88a', '#cfae80'); // corridor wood
+  svg += floorFill(PATH1.c, PATH1.r, PATH1.w, PATH1.h, 0, THM().corA, THM().corB); // corridor
   ROOMS1.forEach(rm=> svg += floorFill(rm.c, rm.r, rm.w, rm.h, 0, rm.floor, rm.floor2));
   ROOMS1.forEach(rm=> svg += wallsAround(rm, 0));
 
@@ -607,7 +627,7 @@ function buildScene(){
      later are not hidden underneath them). PATH2 now starts at the meeting
      room's left edge, so the floor is back everywhere on floor 2 except the
      stretch left of the meeting room, which has no room on it. --- */
-  svg += floorFill(PATH2.c, PATH2.r, PATH2.w, PATH2.h, FLOOR2_BASE, '#d8b88a', '#cfae80');
+  svg += floorFill(PATH2.c, PATH2.r, PATH2.w, PATH2.h, FLOOR2_BASE, THM().corA, THM().corB);
   ROOMS2.forEach(rm=> svg += floorFill(rm.c, rm.r, rm.w, rm.h, FLOOR2_BASE, rm.floor, rm.floor2));
   ROOMS2.forEach(rm=> svg += wallsAround(rm, FLOOR2_BASE));
 
@@ -643,6 +663,8 @@ function buildScene(){
     svg += box3d(stx+i*0.55, 0.9, stx+i*0.55+0.55, 1.5, i*12, 12, { top:'#9aa5b6', left:'#6c7585', right:'#838d9d' });
   }
 
+  const RUGS = [];
+  const rugMark = svg.length;
   /* --- furniture floor 1 --- */
   const wood = { top:'#7a5436', left:'#5a3d26', right:'#6a4a2f' };
   const darkwood = { top:'#8a6040', left:'#62432b', right:'#744f35' };
@@ -731,8 +753,11 @@ function buildScene(){
     return o;
   }
   function rug(c1,r1,c2,r2,z,col){
+    RUGS.push(rugPoly(c1,r1,c2,r2,z,col)); return '';
+  }
+  function rugPoly(c1,r1,c2,r2,z,col){
     const a=project(c1,r1,z+0.6),b=project(c2,r1,z+0.6),c=project(c2,r2,z+0.6),d=project(c1,r2,z+0.6);
-    return poly([a,b,c,d],col,'opacity=".85" stroke="#fff" stroke-width="1"');
+    return poly([a,b,c,d],col,`opacity="${THM().rug}" stroke="#fff" stroke-width="1"`);
   }
   function coffeeTable(cx,cy,z){
     return box3d(cx-0.3,cy-0.2,cx+0.3,cy+0.2,z+6,2,C('#e8e2d4','#bdb6a6','#d2ccbc'))+box3d(cx-0.25,cy-0.15,cx-0.21,cy-0.11,z,6,legC)+box3d(cx+0.21,cy+0.11,cx+0.25,cy+0.15,z,6,legC);
@@ -860,6 +885,7 @@ function buildScene(){
   svg += box3d(9.3,10.0,9.7,10.4,0,0.1,legC);
   svg += plant(5.4,11.9,0)+plant(13.5,11.4,0)+plant(3.9,6.6,0)+plant(0.4,7.0,0)+plant(6.1,0.3,0)+plant(16.3,3.2,0)+plant(12.0,9.0,0)+plant(5.5,0.2,FLOOR2_BASE)+plant(17.1,0.2,FLOOR2_BASE);
 
+  svg = svg.slice(0,rugMark) + RUGS.join('') + svg.slice(rugMark);
   document.getElementById('world-svg').innerHTML = svg;
 }
 
@@ -1793,6 +1819,14 @@ viewport.addEventListener('wheel', e=>{ e.preventDefault(); scale = clamp(scale 
 document.getElementById('zoomIn').onclick = ()=>{ scale=clamp(scale+0.12,0.3,1.8); applyTransform(); };
 document.getElementById('zoomOut').onclick = ()=>{ scale=clamp(scale-0.12,0.3,1.8); applyTransform(); };
 document.getElementById('zoomReset').onclick = ()=>{ scale=0.88; panX=40; panY=10; applyTransform(); };
+function cycleTheme(){
+  const keys = Object.keys(THEMES);
+  THEME = keys[(keys.indexOf(THEME)+1)%keys.length];
+  try { localStorage.setItem('officeTheme', THEME); } catch(e){}
+  applyThemeAttr();
+  buildScene();
+}
+document.getElementById('btnTheme').onclick = cycleTheme;
 function rotateView(dir){
   rotIndex = (rotIndex + dir + 4) % 4;
   buildScene();
@@ -1808,6 +1842,7 @@ document.getElementById('rotateRight').onclick = ()=> rotateView(1);
 
 /* ============ INIT ============ */
 function init(){
+  applyThemeAttr();
   world.innerHTML = '<svg id="world-svg" width="1200" height="760" viewBox="0 0 1200 760"></svg>';
   buildScene();
   buildDecor();
