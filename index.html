@@ -1140,9 +1140,18 @@ function buildScene(){
     svg += `<circle cx="${cb.x.toFixed(1)}" cy="${cb.y.toFixed(1)}" r="2.4" fill="#fafafa" stroke="#cfd3da" stroke-width=".4"/>`;
     svg += box3d(13.0,8.0,14.2,8.04,zf,1.2,C('#d9b073','#b58c4e','#c79d60'));
   });
-  item('cue-rack','Rak tongkat bilyard',12.1,8.0,()=>{
-    [7.6,7.9,8.2].forEach(r=> svg += box3d(12.08,r,12.12,r+0.04,0,40,C('#d9b073','#b58c4e','#c79d60')));
-    svg += box3d(12.02,7.5,12.18,8.4,12,2,billiardRail);
+  item('cue-rack','Rak tongkat bilyard',12.2,8.0,()=>{
+    const wd = C('#b98b55','#8a6740','#a37a4a');
+    svg += dropShadow(12.2,8.0,14,6);
+    svg += box3d(12.02,7.45,12.08,8.55,6,30,wd);                       // panel belakang menempel dinding
+    svg += box3d(12.02,7.45,12.4,8.55,0,5,wd);                         // dudukan bawah
+    svg += box3d(12.02,7.45,12.4,7.5,5,1.5,wd); svg += box3d(12.02,8.5,12.4,8.55,5,1.5,wd);
+    svg += box3d(12.02,7.45,12.12,8.55,34,2,wd);                       // pengait atas
+    [7.6,7.85,8.1,8.35].forEach((r,i)=>{                               // tongkat bersandar rapi
+      svg += box3d(12.16,r-0.025,12.21,r+0.025,5,44,C(i%2?'#d9b073':'#c08a4a',i%2?'#b58c4e':'#9c6e36',i%2?'#c79d60':'#ae7a3d'));
+      svg += box3d(12.155,r-0.03,12.215,r+0.03,5,4,billiardRail);       // gagang karet
+      svg += box3d(12.165,r-0.02,12.205,r+0.02,47,2,C('#9ec9e6','#7aa5c2','#8db8d4')); // ujung kapur
+    });
   });
 
   // pelaksana & dev
@@ -1254,7 +1263,7 @@ function buildTrainingSeats(){
       // sit at the chair's own spot (same offset the chair box below uses),
       // not standing at the desk's center
       const q = layoutPoint(LAYOUT.items['training-desks'], tr.c+3.1, tr.r+2.1, gx, gy+0.34);
-      markers.push({ id:n, p: project(q[0], q[1], 13), color: TRAINEE_COLORS[(n-1)%TRAINEE_COLORS.length] });
+      markers.push({ id:n, p: project(q[0], q[1], 0), color: TRAINEE_COLORS[(n-1)%TRAINEE_COLORS.length] });
     }
   }
   return markers;
@@ -1266,11 +1275,11 @@ function renderTrainingSeats(occ){
   TRAINING_SEATS.forEach(s=>{
     const filled = s.id <= occ;
     const d = document.createElement('div');
-    d.className = 'lego-mini trseat';
-    d.style.cssText = `left:${s.p.x}px;top:${s.p.y}px;opacity:${filled?1:0};`;
-    d.innerHTML = `
-      <div class="head" style="background:${s.color}"></div>
-      <div class="torso" style="background:${s.color}"></div>`;
+    const p0 = project(0,0,0), p1 = project(0,-1,0);   // meja di utara kursi
+    const fc = faceFromScreen(p1.x-p0.x, p1.y-p0.y);
+    d.className = 'lego seated trseat' + (s.id%2 ? ' working':'') + (fc.back?' back':'') + (fc.flip?' flip':'');
+    d.style.cssText = `left:${s.p.x}px;top:${s.p.y}px;opacity:${filled?1:0};transform:translate(-50%,-100%) scale(.8);transform-origin:50% 100%;pointer-events:none;z-index:2;transition:opacity .3s;`;
+    d.innerHTML = `<div class="body"><div class="fig"><div class="legs"><i></i><i></i></div><div class="arm l" style="background:${s.color}"></div><div class="arm r" style="background:${s.color}"></div><div class="torso" style="background:${s.color}"></div><div class="head"></div></div></div>`;
     world.appendChild(d);
   });
   const capEl = document.getElementById('cap-training');
