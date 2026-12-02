@@ -644,8 +644,8 @@ function buildScene(){
   }
 
   /* --- furniture floor 1 --- */
-  const wood = { top:'#3b2f24', left:'#2a2117', right:'#332719' };
-  const darkwood = { top:'#4a3826', left:'#33261a', right:'#3d2c1e' };
+  const wood = { top:'#7a5436', left:'#5a3d26', right:'#6a4a2f' };
+  const darkwood = { top:'#8a6040', left:'#62432b', right:'#744f35' };
   const lightwood = { top:'#caa876', left:'#9c7d52', right:'#b48f61' };
   const metal = { top:'#9aa5b6', left:'#6c7585', right:'#838d9d' };
   const screenDark = { top:'#14161c', left:'#0d0e12', right:'#101216' };
@@ -664,6 +664,80 @@ function buildScene(){
   const ifpScreen = { top:'#0d1b2a', left:'#081220', right:'#0a1726' };
   const ifpGlow = { top:'#3a7bd5', left:'#2a5aa0', right:'#3169bb' };
 
+
+  const C = (t,l,r)=>({top:t,left:l,right:r});
+  const legC = C('#2a2d35','#1b1d23','#22252c');
+  const fabric = (b)=>C(b[0],b[1],b[2]);
+  const keyC = C('#d5d9df','#aab0b8','#bfc4cb');
+  const mugC = C('#f2f2f2','#cfcfcf','#e2e2e2');
+  function chair(cx,cy,z,dir,col){
+    col = col||meshChair;
+    let o='';
+    o += dropShadow(cx,cy,12,5,z);
+    o += box3d(cx-0.03,cy-0.03,cx+0.03,cy+0.03,z,7,legC);              // post
+    o += box3d(cx-0.15,cy-0.15,cx+0.15,cy+0.15,z+7,3,col);              // seat
+    const bk = {N:[cx-0.15,cy-0.17,cx+0.15,cy-0.13], S:[cx-0.15,cy+0.13,cx+0.15,cy+0.17], W:[cx-0.17,cy-0.15,cx-0.13,cy+0.15], E:[cx+0.13,cy-0.15,cx+0.17,cy+0.15]};
+    const side = (dir==='N')?'S':(dir==='S')?'N':(dir==='E')?'W':(dir==='W')?'E':'N'; // backrest on far side from desk
+    const b = bk[side]; o += box3d(b[0],b[1],b[2],b[3],z+10,10,col);
+    return o;
+  }
+  function desk(gx,gy,z,screen){
+    let o='';
+    o += dropShadow(gx,gy,26,11,z);
+    [[-0.28,-0.28],[0.25,-0.28],[-0.28,0.25],[0.25,0.25]].forEach(([a,b])=>{ o += box3d(gx+a,gy+b,gx+a+0.03,gy+b+0.03,z,15,legC); });
+    o += box3d(gx-0.34,gy-0.34,gx+0.34,gy+0.34,z+15,3,deskWhite);        // thin top
+    o += box3d(gx-0.03,gy-0.02,gx+0.03,gy+0.02,z+18,3,legC);             // monitor stand
+    o += box3d(gx-0.15,gy-0.025,gx+0.15,gy+0.025,z+21,10,screenDark);    // screen
+    o += box3d(gx-0.13,gy-0.0,gx+0.13,gy+0.0,z+23,6,C('#3a78c4','#2a5a96','#3269ad')); // glow
+    o += box3d(gx-0.12,gy+0.12,gx+0.12,gy+0.22,z+18,1,keyC);             // keyboard
+    o += box3d(gx+0.2,gy+0.14,gx+0.26,gy+0.2,z+18,1,keyC);               // mouse
+    o += box3d(gx-0.27,gy+0.1,gx-0.2,gy+0.17,z+18,4,mugC);               // mug
+    return o;
+  }
+  function plant(c,r,z){
+    const p = project(c,r,z);
+    const x=p.x, y=p.y;
+    let o = `<ellipse cx="${x}" cy="${y+1}" rx="9" ry="4" fill="#5a4630" opacity=".2"/>`;
+    o += `<polygon points="${x-6},${y-8} ${x+6},${y-8} ${x+4.5},${y+1} ${x-4.5},${y+1}" fill="#e9e2d3"/><polygon points="${x-6},${y-8} ${x+6},${y-8} ${x+6},${y-10} ${x-6},${y-10}" fill="#cfc6b3"/>`;
+    [[0,-26,9,'#3f8f4a'],[-6,-20,7,'#4da85a'],[6,-21,7,'#368043'],[-2,-31,6,'#5bb868'],[4,-14,6,'#4da85a']].forEach(([dx,dy,rr,cl])=>{ o += `<circle cx="${x+dx}" cy="${y+dy}" r="${rr}" fill="${cl}"/>`; });
+    return o;
+  }
+  function sofa(c1,r1,c2,r2,z,col,backSide){
+    let o = dropShadow((c1+c2)/2,(r1+r2)/2,Math.max(30,(c2-c1+r2-r1)*22),12,z);
+    o += box3d(c1,r1,c2,r2,z,8,col);
+    if(backSide==='N') o += box3d(c1,r1-0.02,c2,r1+0.16,z+8,12,col);
+    if(backSide==='S') o += box3d(c1,r2-0.16,c2,r2+0.02,z+8,12,col);
+    if(backSide==='W') o += box3d(c1-0.02,r1,c1+0.16,r2,z+8,12,col);
+    if(backSide==='E') o += box3d(c2-0.16,r1,c2+0.02,r2,z+8,12,col);
+    return o;
+  }
+  function cabinet(c1,r1,c2,r2,z,h,col){
+    let o = dropShadow((c1+c2)/2,(r1+r2)/2,26,10,z);
+    o += box3d(c1,r1,c2,r2,z,h,col);
+    const mid = project((c1+c2)/2,r2,z+h*0.5), mid2=project(c2,(r1+r2)/2,z+h*0.5);
+    o += `<line x1="${mid.x}" y1="${mid.y-h*0.4}" x2="${mid.x}" y2="${mid.y+h*0.4}" stroke="#3a2818" stroke-width=".8" opacity=".6"/>`;
+    return o;
+  }
+  function bookshelf(c1,r1,c2,r2,z,h){
+    let o = cabinet(c1,r1,c2,r2,z,h,darkwood);
+    const cols=['#c0504d','#4f81bd','#9bbb59','#f2b134','#8064a2','#4bacc6'];
+    for(let k=0;k<5;k++){
+      const zz=z+4+k*(h-8)/5;
+      for(let m=0;m<4;m++){
+        const t=(m+0.5)/4;
+        o += box3d(c1+(c2-c1)*t-0.03,r2-0.02,c1+(c2-c1)*t+0.03,r2+0.04,zz,5,C(cols[(k+m)%6],cols[(k+m)%6],cols[(k+m)%6]));
+      }
+    }
+    return o;
+  }
+  function rug(c1,r1,c2,r2,z,col){
+    const a=project(c1,r1,z+0.6),b=project(c2,r1,z+0.6),c=project(c2,r2,z+0.6),d=project(c1,r2,z+0.6);
+    return poly([a,b,c,d],col,'opacity=".85" stroke="#fff" stroke-width="1"');
+  }
+  function coffeeTable(cx,cy,z){
+    return box3d(cx-0.3,cy-0.2,cx+0.3,cy+0.2,z+6,2,C('#e8e2d4','#bdb6a6','#d2ccbc'))+box3d(cx-0.25,cy-0.15,cx-0.21,cy-0.11,z,6,legC)+box3d(cx+0.21,cy+0.11,cx+0.25,cy+0.15,z,6,legC);
+  }
+
   // every agent desk: white adjustable table (square footprint, so it looks
   // right from any side) + green mesh chair, chair placed on whichever side
   // chairOffset(a.dir) says - that's what lets pairs of agents in the same
@@ -671,56 +745,62 @@ function buildScene(){
   // lobby's receptionist already has a custom reception desk below, so it's excluded here
   AGENTS.filter(a=>a.room!=='lobby').forEach(a=>{
     const gx=a.g.gx, gy=a.g.gy, elev=a.g.elev;
-    svg += dropShadow(gx,gy,24,10,elev);
-    svg += box3d(gx-0.32, gy-0.32, gx+0.32, gy+0.32, elev, 18, deskWhite);
-    svg += box3d(gx-0.14, gy-0.04, gx+0.14, gy+0.04, elev+18, 11, screenDark);
-    svg += box3d(gx-0.12, gy+0.1, gx+0.12, gy+0.2, elev+18, 1.5, {top:'#cfd4da',left:'#aab0b8',right:'#bcc1c8'});
+    svg += desk(gx,gy,elev);
     const off = chairOffset(a.dir);
-    const cx = gx + off.dc, cy = gy + off.dr;
-    if (off.dc === 0){ // N/S: chair wider in c than r
-      svg += box3d(cx-0.16, cy-0.08, cx+0.16, cy+0.08, elev, 14, meshChair);
-    } else { // E/W: chair wider in r than c
-      svg += box3d(cx-0.08, cy-0.16, cx+0.08, cy+0.16, elev, 14, meshChair);
-    }
+    const dirName = off.dr<0?'N':off.dr>0?'S':off.dc<0?'W':'E';
+    svg += chair(gx+off.dc, gy+off.dr, elev, dirName);
   });
 
   // lobby: wood reception desk + orange cushion chairs + the B One logo
   // mounted on the wall behind the reception desk
-  svg += dropShadow(6.0,10.7,34,13);
-  svg += box3d(5.4,10.4,6.6,10.8,0,24, lightwood);
-  svg += box3d(6.9,11.5,7.5,11.9,0,16, orangeChair);
-  svg += box3d(7.7,11.5,8.3,11.9,0,16, orangeChair);
-  svg += box3d(7.3,12.1,7.9,12.45,0,10, darkwood);
+  svg += rug(5.3,11.0,8.6,12.8,0,'#d9c7a3');
+  svg += dropShadow(6.0,10.7,36,13);
+  svg += box3d(5.4,10.4,6.6,10.8,0,22, lightwood);
+  svg += box3d(5.35,10.35,6.65,10.85,22,2, C('#f0e6d2','#c9bda6','#ddd1ba'));
+  svg += box3d(5.9,10.5,6.1,10.6,24,7, screenDark);
+  svg += sofa(7.0,11.4,8.4,11.95,0,C('#e2733a','#b4531f','#cc6229'),'S');
+  svg += coffeeTable(7.7,12.35,0);
+  svg += box3d(8.9,11.2,9.0,11.3,0,0.1,legC);
   (function(){
     const lp = project(5, 11.3, 30);
     svg += `<image href="data:image/png;base64,${LOGO_B64}" x="${(lp.x-55).toFixed(1)}" y="${(lp.y-34).toFixed(1)}" width="110" height="29" preserveAspectRatio="xMidYMid meet"/>`;
   })();
 
   // diskusi: two small café tables (wood) + dark cushion chairs
-  svg += box3d(9.4,11.0,10.1,11.4,0,14, chairWood);
-  svg += box3d(9.1,11.5,9.4,11.8,0,13, chairDarkCushion);
-  svg += box3d(10.1,11.5,10.4,11.8,0,13, chairDarkCushion);
-  svg += box3d(10.8,11.1,11.5,11.5,0,14, chairWood);
-  svg += box3d(10.5,11.6,10.8,11.9,0,13, chairDarkCushion);
-  svg += box3d(11.5,11.6,11.8,11.9,0,13, chairDarkCushion);
-
+  svg += rug(9.2,10.5,12.8,12.6,0,'#a9d6cf');
+  [[9.75,11.2],[11.15,11.3]].forEach(([tx,ty])=>{
+    svg += dropShadow(tx,ty,18,7,0);
+    svg += box3d(tx-0.03,ty-0.03,tx+0.03,ty+0.03,0,12,legC);
+    svg += box3d(tx-0.27,ty-0.22,tx+0.27,ty+0.22,12,2,chairWood);
+    svg += chair(tx-0.05,ty-0.5,0,'S',chairDarkCushion);
+    svg += chair(tx+0.05,ty+0.55,0,'N',chairDarkCushion);
+  });
   // pantry: counter, fridge, table (door now on the left, opens to the west corridor)
-  svg += box3d(6.3,0.4,7.7,0.9,0,26, darkwood);
-  svg += box3d(7.3,1.6,7.8,2.6,0,38, { top:'#dfe6ef', left:'#aab3c2', right:'#c3cbda' });
-  svg += box3d(8.4,1.6,9.0,2.1,0,18, lightwood);
-
+  svg += cabinet(6.3,0.4,7.7,0.9,0,24,darkwood);
+  svg += box3d(6.25,0.35,7.75,0.95,24,2, C('#e9e5dc','#bfbbb2','#d4d0c6'));            // countertop
+  svg += box3d(6.6,0.5,6.9,0.8,26,4, C('#9aa5b6','#6c7585','#838d9d'));               // sink / coffee maker
+  svg += box3d(7.0,0.5,7.25,0.75,26,9, C('#2b2d33','#1b1c21','#23252b'));
+  svg += dropShadow(7.55,2.1,18,8,0);
+  svg += box3d(7.3,1.6,7.8,2.6,0,40, C('#eef2f7','#b9c2d0','#d0d7e2'));              // fridge
+  svg += box3d(7.78,1.75,7.82,1.8,18,16, legC);
+  svg += rug(8.1,1.2,9.8,2.7,0,'#efe2a0');
+  svg += box3d(8.4,1.6,9.0,2.1,0,16, lightwood);
+  svg += chair(8.2,1.85,0,'E',chairDarkCushion); svg += chair(9.25,1.85,0,'W',chairDarkCushion);
   // training: stage + IFP (interactive flat panel), podium; desk+chair for each of the 15 seats
   svg += box3d(4.3,3.3,10.7,3.8,0,10, { top:'#cbb98f', left:'#a89468', right:'#bba77c' });
   svg += box3d(7.0,3.02,8.7,3.12,26,42, ifpScreen);
   svg += box3d(7.15,3.04,8.55,3.10,30,34, ifpGlow);
-  svg += box3d(7.4,3.4,8.0,3.75,0,30, darkwood);
+  svg += box3d(7.4,3.4,8.0,3.75,10,24, darkwood); svg += box3d(7.45,3.42,7.95,3.6,34,2, C('#d9d9d9','#aaa','#c3c3c3'));
   (function(){
     const tr = ROOMS1.find(r=>r.id==='training');
     for(let row=0; row<3; row++){
       for(let col=0; col<5; col++){
         const gx = tr.c + 0.9 + col*1.1, gy = tr.r + 1.2 + row*0.9;
-        svg += box3d(gx-0.33, gy-0.22, gx+0.33, gy+0.22, 0, 14, deskWhite);
-        svg += box3d(gx-0.14, gy+0.26, gx+0.14, gy+0.42, 0, 12, meshChair);
+        svg += dropShadow(gx,gy,22,8,0);
+        svg += box3d(gx-0.33,gy-0.22,gx-0.3,gy-0.19,0,13,legC); svg += box3d(gx+0.3,gy+0.19,gx+0.33,gy+0.22,0,13,legC);
+        svg += box3d(gx-0.35,gy-0.24,gx+0.35,gy+0.24,13,2,deskWhite);
+        svg += box3d(gx-0.1,gy-0.03,gx+0.1,gy+0.0,15,7,C('#e8eaee','#b8bcc4','#cfd2d8')); // laptop
+        svg += chair(gx,gy+0.4,0,'N');
       }
     }
   })();
@@ -730,19 +810,26 @@ function buildScene(){
   svg += box3d(12.4,3.5,14.3,4.9,0,6, billiardRail);
   svg += box3d(12.55,3.65,14.15,4.75,6,8, billiardFelt);
   svg += box3d(15.5,3.2,15.95,3.55,38,46, screenDark);
-  svg += box3d(14.5,5.0,15.1,5.5,0,20, beanbagBrown);
-  svg += box3d(15.2,5.3,15.8,5.8,0,18, beanbagBrown);
-  svg += box3d(12.5,6.3,13.7,6.6,0,22, darkwood);
-
+  svg += rug(14.2,4.9,16,6.4,0,'#8e5fb5');
+  svg += box3d(14.5,5.0,15.1,5.5,0,16, beanbagBrown);
+  svg += box3d(14.6,5.05,15.0,5.45,16,4, beanbagBrown);
+  svg += box3d(15.2,5.3,15.8,5.8,0,14, C('#3f6fb0','#2d507f','#365f98'));
+  svg += box3d(15.3,5.35,15.7,5.75,14,4, C('#3f6fb0','#2d507f','#365f98'));
+  svg += cabinet(12.5,6.3,13.7,6.65,0,22,darkwood);
+  svg += box3d(12.6,6.35,12.8,6.5,22,6,C('#d8612f','#a8441f','#c25327'));
+  svg += box3d(13.2,6.35,13.4,6.5,22,8,C('#f2c14e','#b8922f','#d6a93d'));
+  svg += box3d(15.3,3.3,15.9,3.6,0,3,legC); // tv console
+  // cue sticks rack
+  svg += box3d(12.2,3.0,12.26,4.8,18,2,C('#c9a46a','#9c7d4d','#b38f5c'));
   // pelaksana: speaker + whiteboard (desks/chairs already drawn via AGENTS loop above)
-  svg += box3d(0.3,3.3,1.0,3.6,0,16, { top:'#394258', left:'#262c3c', right:'#2f3649' });
+  svg += box3d(0.3,3.3,0.7,3.6,0,22, { top:'#394258', left:'#262c3c', right:'#2f3649' }); svg += rug(0.4,4.2,3.0,6.2,0,'#bfa3d9');
   svg += box3d(0.2,6.4,2.7,6.55,26,30, whiteboard);
 
   // dev/L&D: whiteboard mounted flush on the room's real top wall (it used to
   // float mid-room, overlapping the agents), bookshelf tucked in the clear
   // bottom-left corner away from every desk
   svg += box3d(0.3,7.62,2.8,7.72,26,30, whiteboard);
-  svg += box3d(0.3,11.95,1.3,12.35,0,32, darkwood);
+  svg += bookshelf(0.3,11.95,1.7,12.35,0,36); svg += rug(0.5,9.2,3.0,11.4,0,'#8fcfae');
 
   /* floor 2 floor/walls were already drawn near the top of this function;
      floor2 desks (koor/manager) use the same desk+chair already drawn by the
@@ -753,21 +840,25 @@ function buildScene(){
   // plus a side credenza using the extra space
   svg += box3d(6.6,0.02,8.6,0.12,FLOOR2_BASE+26,42, ifpScreen);
   svg += box3d(6.75,0.04,8.45,0.10,FLOOR2_BASE+30,34, ifpGlow);
+  svg += rug(6.0,1.0,9.5,2.6,FLOOR2_BASE,'#7e97c9');
   svg += dropShadow(7.75,1.78,52,20,FLOOR2_BASE);
-  svg += box3d(6.4,1.4,9.1,2.15,FLOOR2_BASE,14, meetingWood);
-  svg += box3d(7.4,1.62,8.1,1.95,FLOOR2_BASE,10, blackMetalLeg);
-  [[6.8,1.0],[7.75,0.95],[8.7,1.0],[6.8,2.55],[7.75,2.6],[8.7,2.55]].forEach(([cx,cr])=>{
-    svg += box3d(cx-0.18,cr-0.14,cx+0.18,cr+0.14,FLOOR2_BASE,13, chairWood);
+  svg += box3d(7.2,1.6,8.3,1.95,FLOOR2_BASE,12, blackMetalLeg);
+  svg += box3d(6.4,1.4,9.1,2.15,FLOOR2_BASE+12,3, meetingWood);
+  [[6.8,1.0,'S'],[7.75,0.95,'S'],[8.7,1.0,'S'],[6.8,2.55,'N'],[7.75,2.6,'N'],[8.7,2.55,'N']].forEach(([cx,cr,d])=>{
+    svg += chair(cx,cr,FLOOR2_BASE,d,chairDarkCushion);
   });
-  svg += box3d(9.5,2.6,10.0,3.3,FLOOR2_BASE,20, darkwood); // digeser ke pojok supaya tidak menutup pintu timur Meeting
+  svg += cabinet(9.5,2.6,10.0,3.3,FLOOR2_BASE,22, darkwood); // digeser ke pojok supaya tidak menutup pintu timur Meeting
 
   // koor + manager offices: now facing the door (west wall), plus a guest
   // chair on that same west side for anyone from the team who wants to
   // konsul face-to-face
-  svg += box3d(13.0,0.5,13.4,1.1,FLOOR2_BASE,34, metal);
-  svg += box3d(17.0,0.5,17.4,1.1,FLOOR2_BASE,42, darkwood);
-  svg += box3d(11.2,1.32,11.52,1.68,FLOOR2_BASE,13, chairWood);
-  svg += box3d(14.88,1.32,15.2,1.68,FLOOR2_BASE,13, chairWood);
+  svg += cabinet(13.0,0.5,13.4,1.1,FLOOR2_BASE,34, metal); svg += rug(11.3,0.6,13.0,2.4,FLOOR2_BASE,'#7e9fd3');
+  svg += bookshelf(17.0,0.5,17.4,1.1,FLOOR2_BASE,42); svg += rug(15.0,0.6,16.7,2.4,FLOOR2_BASE,'#d9bf7a');
+  svg += chair(11.35,1.5,FLOOR2_BASE,'E',chairDarkCushion);
+  svg += chair(15.05,1.5,FLOOR2_BASE,'E',chairDarkCushion);
+  // printer
+  svg += box3d(9.3,10.0,9.7,10.4,0,0.1,legC);
+  svg += plant(5.4,11.9,0)+plant(13.5,11.4,0)+plant(3.9,6.6,0)+plant(0.4,7.0,0)+plant(6.1,0.3,0)+plant(16.3,3.2,0)+plant(12.0,9.0,0)+plant(5.5,0.2,FLOOR2_BASE)+plant(17.1,0.2,FLOOR2_BASE);
 
   document.getElementById('world-svg').innerHTML = svg;
 }
@@ -812,13 +903,8 @@ function buildDecor(){
   const world = document.getElementById('world');
   document.querySelectorAll('.decorIcon').forEach(n=>n.remove());
   const decor = [
-    { gx:9.0, gy:13.6, e:'🚪', z:0 }, { gx:5.4, gy:11.9, e:'🪴', z:0 },
-    { gx:13.5, gy:11.4, e:'🪴', z:0 }, { gx:3.9, gy:6.6, e:'🪴', z:0 },
-    { gx:0.4, gy:7.0, e:'🪴', z:0 }, { gx:6.1, gy:0.3, e:'🪴', z:0 },
-    { gx:16.3, gy:3.2, e:'🪴', z:0 }, { gx:12.0, gy:9.0, e:'🪴', z:0 },
-    { gx:3.6, gy:0.8, e:'🪜', z:0 },
-    { gx:5.5, gy:0.2, e:'🪴', z:FLOOR2_BASE }, { gx:17.1, gy:0.2, e:'🪴', z:FLOOR2_BASE },
-  ];
+    { gx:9.0, gy:13.6, e:'🚪', z:0 }, { gx:3.6, gy:0.8, e:'🪜', z:0 },
+    ];
   decor.forEach(d=>{
     const p = project(d.gx, d.gy, d.z);
     world.insertAdjacentHTML('beforeend', `<div class="decorIcon" style="position:absolute;left:${p.x}px;top:${p.y-6}px;transform:translate(-50%,-70%);font-size:19px;pointer-events:none;z-index:1;">${d.e}</div>`);
