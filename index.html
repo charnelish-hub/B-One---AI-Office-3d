@@ -206,6 +206,20 @@
   .pfBox .ev{display:flex;gap:8px;font-size:10.5px;line-height:1.4;padding:4px 0;border-bottom:1px solid var(--border);}
   .pfBox .ev:last-child{border-bottom:none;}
   .pfBox .ev .t{color:var(--muted);flex-shrink:0;width:54px;font-size:9.5px;}
+  .lego.fem .head:before{height:12.5px;left:-1px;width:13px;border-radius:5px 5px 2px 2px;background:linear-gradient(#7a3b1d 0 5.5px,transparent 5.5px),linear-gradient(to right,#7a3b1d 0 2.2px,transparent 2.2px calc(100% - 2.2px),#7a3b1d calc(100% - 2.2px));}
+  .lego.fem.back .head:before{background:#7a3b1d;}
+  .lego.fem .torso{border-radius:3px 3px 1px 1px;}
+  .pfGender{display:inline-block;font-size:10px;font-weight:700;padding:1px 7px;border-radius:999px;margin-left:6px;vertical-align:middle;background:var(--panel2);border:1px solid var(--border);color:var(--muted);}
+  .pfEdit label{display:block;font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:8px 0 4px;}
+  .pfEdit input,.pfEdit select,.pfEdit textarea{width:100%;box-sizing:border-box;padding:6px 8px;border-radius:7px;border:1px solid var(--border);background:var(--panel);color:var(--text);font:inherit;font-size:11.5px;}
+  .pfEdit textarea{resize:vertical;min-height:34px;}
+  .pfJobRow{display:flex;gap:6px;margin-bottom:5px;align-items:flex-start;}
+  .pfJobRow textarea{flex:1;}
+  .pfJobRow button,.pfEdit .pfAdd{border:1px solid var(--border);background:var(--panel2);color:var(--text);border-radius:7px;padding:5px 9px;cursor:pointer;font-size:11px;}
+  .pfEdit .pfAdd{width:100%;margin-top:2px;border-style:dashed;}
+  .pfGsel{display:flex;gap:6px;}
+  .pfGsel button{flex:1;padding:6px;border-radius:7px;border:1px solid var(--border);background:var(--panel2);color:var(--text);cursor:pointer;font-size:11.5px;font-weight:600;}
+  .pfGsel button.on{background:var(--good);border-color:var(--good);color:#06281c;}
   .pfActions{display:flex;gap:8px;margin-top:4px;}
   .pfActions button{flex:1;padding:8px;border-radius:8px;border:1px solid var(--border);background:var(--panel2);color:var(--text);font-weight:600;font-size:11px;cursor:pointer;}
   .pfActions button.primary{background:var(--good);color:#06281c;border-color:var(--good);}
@@ -1331,7 +1345,7 @@ function legoHtml(a){
 function isSitting(a){ return !!(a.seated && !a.walking && a.seatPos && Math.abs(a.pos.x-a.seatPos.x)<1.5 && Math.abs(a.pos.y-a.seatPos.y)<1.5); }
 function legoClass(a){
   const f = a.face || {};
-  return 'lego' + (isSitting(a) ? ' seated' : '') + (a.walking ? ' walking' : '') + (isSitting(a) && a.status==='running' ? ' working' : '') + (f.back ? ' back' : '') + (f.flip ? ' flip' : '');
+  return 'lego' + (a.gender==='P' ? ' fem' : '') + (isSitting(a) ? ' seated' : '') + (a.walking ? ' walking' : '') + (isSitting(a) && a.status==='running' ? ' working' : '') + (f.back ? ' back' : '') + (f.flip ? ' flip' : '');
 }
 function faceFromScreen(dx, dy){ return { back: dy < -0.5, flip: dx < 0 }; }
 function faceGrid(a, vc, vr){
@@ -1938,6 +1952,86 @@ const AGENT_PROFILES = {
   tp3:{ jobdesk:'Memantau dinamika kelompok dan menilai capaian peserta selama pelatihan.', skills:['Observasi','Asesmen Peserta','Pelaporan'] },
   tp4:{ jobdesk:'Mengurus perlengkapan, konsumsi, dan pengecekan teknis ruangan/platform.', skills:['Logistik','Teknis Ruangan','Operasional'] },
 };
+/* --- profil yang bisa diedit (job desk, gender, keahlian) disimpan di browser --- */
+let PROFILE_EDITS = {};
+try { PROFILE_EDITS = JSON.parse(localStorage.getItem('boc-office-profiles')||'{}') || {}; } catch(e){ PROFILE_EDITS = {}; }
+function saveProfileEdits(){ try{ localStorage.setItem('boc-office-profiles', JSON.stringify(PROFILE_EDITS)); }catch(e){} }
+function profileOf(id){
+  const base = AGENT_PROFILES[id] || { jobdesk:'', skills:[] };
+  const ed = PROFILE_EDITS[id] || {};
+  const jobs = (ed.jobs && ed.jobs.length) ? ed.jobs : (base.jobdesk ? [base.jobdesk] : []);
+  return { jobs, jobdesk: jobs.join(' • '), skills: ed.skills || base.skills || [], gender: ed.gender || base.gender || 'L' };
+}
+function applyGenders(){ AGENTS.forEach(a=>{ a.gender = profileOf(a.id).gender; }); }
+applyGenders();
+let profileEditing = false, profileDraft = null;
+function jobsHtml(jobs){
+  if (!jobs.length) return '<div style="font-size:11px;color:var(--muted);">Belum ada job desk.</div>';
+  if (jobs.length === 1) return `<div style="font-size:11.5px;line-height:1.5;color:var(--text);">${escHtml(jobs[0])}</div>`;
+  return `<ul>${jobs.map(j=>`<li>${escHtml(j)}</li>`).join('')}</ul>`;
+}
+function startProfileEdit(id){
+  const a = AGENTS.find(x=>x.id===id), p = profileOf(id);
+  profileDraft = { id, name:a.name, gender:p.gender, jobs:p.jobs.slice(), skills:p.skills.join(', ') };
+  if (!profileDraft.jobs.length) profileDraft.jobs.push('');
+  profileEditing = true; renderProfileDashboard();
+}
+function pfDraftSync(){
+  const root = document.getElementById('pfEditForm'); if (!root || !profileDraft) return;
+  profileDraft.name = root.querySelector('#pfName').value;
+  profileDraft.skills = root.querySelector('#pfSkills').value;
+  profileDraft.jobs = [...root.querySelectorAll('.pfJobRow textarea')].map(t=>t.value);
+}
+function pfSetGender(g){ pfDraftSync(); profileDraft.gender = g; renderProfileDashboard(); }
+function pfAddJob(){ pfDraftSync(); profileDraft.jobs.push(''); renderProfileDashboard(); const t=[...document.querySelectorAll('.pfJobRow textarea')].pop(); t && t.focus(); }
+function pfDelJob(i){ pfDraftSync(); profileDraft.jobs.splice(i,1); if(!profileDraft.jobs.length) profileDraft.jobs.push(''); renderProfileDashboard(); }
+function cancelProfileEdit(){ profileEditing = false; profileDraft = null; renderProfileDashboard(); }
+function saveProfileEdit(){
+  pfDraftSync();
+  const d = profileDraft, a = AGENTS.find(x=>x.id===d.id);
+  const name = d.name.trim();
+  if (!name){ alert('Nama agent tidak boleh kosong.'); return; }
+  const changes = [];
+  if (name !== a.name){
+    changes.push(`nama "${a.name}" → "${name}"`);
+    a.name = name; names[a.id] = name;
+    try{ localStorage.setItem('boc-office-names', JSON.stringify(names)); }catch(e){}
+  }
+  const old = profileOf(a.id);
+  const jobs = d.jobs.map(x=>x.trim()).filter(Boolean);
+  const skills = d.skills.split(',').map(x=>x.trim()).filter(Boolean);
+  if (d.gender !== old.gender) changes.push('gender → ' + (d.gender==='P'?'Perempuan':'Laki-laki'));
+  if (JSON.stringify(jobs) !== JSON.stringify(old.jobs)) changes.push('job desk diperbarui');
+  if (JSON.stringify(skills) !== JSON.stringify(old.skills)) changes.push('keahlian diperbarui');
+  PROFILE_EDITS[a.id] = { jobs, skills, gender: d.gender };
+  saveProfileEdits(); applyGenders();
+  profileEditing = false; profileDraft = null;
+  renderAgents(); renderProfileDashboard();
+  if (changes.length) logActivity(`✏️ Profil ${a.name}: ${changes.join(', ')}`, a.id);
+}
+function resetProfileEdit(id){
+  if (!confirm('Kembalikan job desk, gender, dan keahlian ke bawaan?')) return;
+  delete PROFILE_EDITS[id]; saveProfileEdits(); applyGenders();
+  profileEditing = false; profileDraft = null; renderAgents(); renderProfileDashboard();
+}
+function profileEditFormHtml(){
+  const d = profileDraft;
+  return `<div class="pfBox pfEdit" id="pfEditForm"><h4>Edit Profil Agent</h4>
+    <label for="pfName">Nama agent</label><input id="pfName" value="${escHtml(d.name)}" maxlength="40">
+    <label>Gender</label><div class="pfGsel">
+      <button type="button" class="${d.gender==='L'?'on':''}" onclick="pfSetGender('L')">♂ Laki-laki</button>
+      <button type="button" class="${d.gender==='P'?'on':''}" onclick="pfSetGender('P')">♀ Perempuan</button></div>
+    <label>Job desk</label>
+    ${d.jobs.map((j,i)=>`<div class="pfJobRow"><textarea rows="2" placeholder="Tulis job desk...">${escHtml(j)}</textarea><button type="button" title="Hapus" onclick="pfDelJob(${i})">✕</button></div>`).join('')}
+    <button type="button" class="pfAdd" onclick="pfAddJob()">＋ Tambah job desk</button>
+    <label for="pfSkills">Keahlian (pisahkan dengan koma)</label><input id="pfSkills" value="${escHtml(d.skills)}">
+    <div class="pfActions" style="margin-top:12px;">
+      <button class="primary" onclick="saveProfileEdit()">💾 Simpan</button>
+      <button onclick="cancelProfileEdit()">Batal</button>
+      <button onclick="resetProfileEdit('${d.id}')">↺ Bawaan</button>
+    </div></div>`;
+}
+
 const PROFILE_FILTERS = [
   { id:'all', label:'Semua' },
   { id:'lantai2', label:'Lantai 2 · Manajemen', rooms:['manager','koor'] },
@@ -1991,7 +2085,7 @@ function renderProfileDashboard(){
     [avgQ+'%','Rata-rata kualitas'],
   ];
   const cards = list.map(a=>{
-    const p = AGENT_PROFILES[a.id] || { jobdesk:'', skills:[] };
+    const p = profileOf(a.id);
     const s = profileStatsFor(a);
     return `<div class="pfCard" onclick="openProfileDetail('${a.id}')">
       <div class="pfCardTop">
@@ -2015,7 +2109,7 @@ function renderProfileDashboard(){
 function renderProfileDetail(el){
   const a = AGENTS.find(x=>x.id===profileSelected);
   if (!a){ profileSelected = null; renderProfileDashboard(); return; }
-  const p = AGENT_PROFILES[a.id] || { jobdesk:'', skills:[] };
+  const p = profileOf(a.id);
   const s = profileStatsFor(a);
   const stage = PIPELINE_STAGES[pipelineStageOf(a)];
   const events = ACTIVITY_LOG.filter(e=>e.agentId===a.id).slice(0,6);
@@ -2025,7 +2119,7 @@ function renderProfileDetail(el){
     <div class="pfDetailHead">
       <div class="pfAvatar lg" style="background:${a.color}">${escHtml(initialsOf(a.name))}<span class="statusdot ${a.status}" style="width:14px;height:14px;"></span></div>
       <div style="min-width:0;">
-        <div style="font-size:16px;font-weight:700;color:var(--text);">${escHtml(a.name)}</div>
+        <div style="font-size:16px;font-weight:700;color:var(--text);">${escHtml(a.name)}<span class="pfGender">${p.gender==='P'?'♀ Perempuan':'♂ Laki-laki'}</span></div>
         <div style="font-size:11px;color:var(--muted);margin-top:2px;">${escHtml(roomNameOf(a.room))} · ${STATUS_LABEL[a.status]||a.status}</div>
         <div class="pfTags" style="margin:7px 0 0;">${p.skills.map(k=>`<span class="pfTag">${escHtml(k)}</span>`).join('')}</div>
       </div>
@@ -2039,7 +2133,7 @@ function renderProfileDetail(el){
     </div>
     <div class="pfDetailCols">
       <div>
-        <div class="pfBox"><h4>Job Desk</h4><div style="font-size:11.5px;line-height:1.5;color:var(--text);">${escHtml(p.jobdesk)}</div></div>
+        ${profileEditing && profileDraft && profileDraft.id===a.id ? profileEditFormHtml() : `<div class="pfBox"><h4>Job Desk</h4>${jobsHtml(p.jobs)}</div>`}
         <div class="pfBox"><h4>Performa</h4><div class="pfMeters">
           ${meterRow('Kualitas', s.quality, 'var(--good)')}
           ${meterRow('Tepat waktu', s.ontime, '#5b8cff')}
@@ -2054,12 +2148,12 @@ function renderProfileDetail(el){
     </div>
     <div class="pfActions">
       <button class="primary" onclick="profileOpenTaskDetail('${a.id}')">📋 Detail Tugas &amp; Report</button>
-      <button onclick="profileRename('${a.id}')">✏️ Ganti Nama</button>
+      <button onclick="startProfileEdit('${a.id}')">✏️ Edit Profil (Nama, Gender, Job Desk)</button>
     </div>`;
 }
 function setProfileFilter(id){ profileFilter = id; renderProfileDashboard(); }
-function openProfileDetail(id){ profileSelected = id; renderProfileDashboard(); document.querySelector('#profileOverlay .modalCard').scrollTop = 0; }
-function closeProfileDetail(){ profileSelected = null; renderProfileDashboard(); }
+function openProfileDetail(id){ profileEditing = false; profileDraft = null; profileSelected = id; renderProfileDashboard(); document.querySelector('#profileOverlay .modalCard').scrollTop = 0; }
+function closeProfileDetail(){ profileEditing = false; profileDraft = null; profileSelected = null; renderProfileDashboard(); }
 function profileOpenTaskDetail(id){ closeProfile(); openAgentDetail(id); }
 function profileRename(id){ renameAgent(id); renderProfileDashboard(); }
 function openProfile(){ profileOpen = true; profileSelected = null; renderProfileDashboard(); document.getElementById('profileOverlay').style.display = 'flex'; }
