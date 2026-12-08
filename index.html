@@ -794,7 +794,7 @@ function recomputeAgentPositions(){
     const gx = a.g.gx + (sOff ? off.dc : 0), gy = a.g.gy + (sOff ? off.dr : 0);
     const z = a.g.elev;  // kaki menapak lantai (duduk: kaki menggantung di depan kursi)
     const p = project(gx, gy, z);
-    a.seatPos = { x:p.x, y:p.y };
+    a.seatPos = { x:p.x, y:p.y }; a.seatG = { gx, gy };
     a.face = faceDesk(a);
     a.pos = { x:p.x, y:p.y };
     if (a.currentTask === undefined) a.currentTask = a.tasks[0];
@@ -2297,6 +2297,95 @@ function doorPos(roomId, elev){ const d = DOORS[roomId]; return project(d.gx, d.
 
 /* builds a waypoint list that actually follows the corridor network above,
    instead of cutting straight across whatever room happens to be in between */
+/* ===== NAVIGASI: agent hanya boleh menembus sekat lewat pintu =====
+   Lantai 1 dipetakan ke grid 0.25 petak. Setiap titik masuk satu "wilayah"
+   (ruangan tertentu atau lorong). Pindah wilayah hanya sah bila garis yang
+   menembus dinding ruangan jatuh di dalam celah pintu ruangan itu. Jalur dicari
+   dengan A*, lalu dihaluskan tanpa pernah memotong dinding. */
+const NAV_STEP = 0.25;
+function regionAt(x, y){
+  for (const rm of ROOMS1){ if (x > rm.c+1e-6 && x < rm.c+rm.w-1e-6 && y > rm.r+1e-6 && y < rm.r+rm.h-1e-6) return rm; }
+  return null;
+}
+function inBounds(x, y){ return x > PATH1.c+0.1 && x < PATH1.c+PATH1.w-0.1 && y > PATH1.r+0.1 && y < PATH1.r+PATH1.h-0.1; }
+function crossesViaDoor(rm, x1, y1, x2, y2, gap){
+  const d = DOORS[rm.id]; if (!d) return false;
+  let bx = null, by = null;
+  if (d.edge==='left' || d.edge==='right'){
+    bx = d.edge==='left' ? rm.c : rm.c+rm.w;
+    if ((x1-bx)*(x2-bx) > 0 || x1===x2) return false;
+    const t = (bx-x1)/(x2-x1), yc = y1 + t*(y2-y1);
+    return Math.abs(yc - d.gy) <= gap;
+  } else {
+    by = d.edge==='top' ? rm.r : rm.r+rm.h;
+    if ((y1-by)*(y2-by) > 0 || y1===y2) return false;
+    const t = (by-y1)/(y2-y1), xc = x1 + t*(x2-x1);
+    return Math.abs(xc - d.gx) <= gap;
+  }
+}
+function stepOK(x1, y1, x2, y2, gap){
+  if (!inBounds(x2, y2)) return false;
+  const A = regionAt(x1, y1), B = regionAt(x2, y2);
+  if (A === B) return true;
+  if (A && !crossesViaDoor(A, x1, y1, x2, y2, gap)) return false;
+  if (B && !crossesViaDoor(B, x1, y1, x2, y2, gap)) return false;
+  return true;
+}
+function segmentOK(p, q, gap){
+  const L = Math.hypot(q.gx-p.gx, q.gy-p.gy), n = Math.max(1, Math.ceil(L/0.04));
+  let px = p.gx, py = p.gy;
+  for (let i=1;i<=n;i++){
+    const x = p.gx + (q.gx-p.gx)*i/n, y = p.gy + (q.gy-p.gy)*i/n;
+    if (!stepOK(px, py, x, y, gap)) return false;
+    px = x; py = y;
+  }
+  return true;
+}
+function navPath(from, to){
+  const S = NAV_STEP, W = Math.round(PATH1.w/S), H = Math.round(PATH1.h/S);
+  const cell = (x,y)=>[Math.max(0,Math.min(W-1,Math.floor((x-PATH1.c)/S))), Math.max(0,Math.min(H-1,Math.floor((y-PATH1.r)/S)))];
+  const ctr = (i,j)=>({ gx:PATH1.c+(i+0.5)*S, gy:PATH1.r+(j+0.5)*S });
+  const [si,sj] = cell(from.gx,from.gy), [ti,tj] = cell(to.gx,to.gy);
+  const key = (i,j)=>j*W+i, g = new Map([[key(si,sj),0]]), prev = new Map(), open = [[0,si,sj]], done = new Set();
+  const hh = (i,j)=>Math.hypot(i-ti,j-tj);
+  const DIRS = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+  let found = false;
+  while (open.length){
+    let bi = 0; for (let k=1;k<open.length;k++) if (open[k][0] < open[bi][0]) bi = k;
+    const [,i,j] = open.splice(bi,1)[0], k0 = key(i,j);
+    if (done.has(k0)) continue; done.add(k0);
+    if (i===ti && j===tj){ found = true; break; }
+    const c0 = ctr(i,j);
+    for (const [di,dj] of DIRS){
+      const ni=i+di, nj=j+dj; if (ni<0||nj<0||ni>=W||nj>=H) continue;
+      const c1 = ctr(ni,nj);
+      if (!stepOK(c0.gx,c0.gy,c1.gx,c1.gy,0.45)) continue;
+      if (di && dj && (!stepOK(c0.gx,c0.gy,c0.gx+di*S,c0.gy,0.45) || !stepOK(c0.gx,c0.gy,c0.gx,c0.gy+dj*S,0.45))) continue;
+      const ng = g.get(k0) + (di&&dj?1.4142:1), k1 = key(ni,nj);
+      if (ng < (g.has(k1)?g.get(k1):1e9)){ g.set(k1,ng); prev.set(k1,k0); open.push([ng+hh(ni,nj),ni,nj]); }
+    }
+  }
+  if (!found) return null;
+  const cells = []; let k = key(ti,tj);
+  while (k !== undefined){ cells.push(ctr(k%W, Math.floor(k/W))); k = prev.get(k); }
+  cells.reverse();
+  const pts = [from].concat(cells.slice(1,-1)).concat([to]);
+  // haluskan: lompati titik selama garis lurus tidak menembus sekat (lewat pintu harus dekat tengah pintu)
+  const out = [pts[0]]; let a = 0;
+  while (a < pts.length-1){
+    let b = pts.length-1;
+    while (b > a+1 && !segmentOK(pts[a], pts[b], 0.3)) b--;
+    out.push(pts[b]); a = b;
+  }
+  return out;
+}
+function walkRoute(fromG, toG, toScreen){
+  const r = navPath(fromG, toG);
+  if (!r) return null;
+  const pts = r.slice(1).map(p=>project(p.gx, p.gy, 0));
+  if (toScreen) pts[pts.length-1] = toScreen;
+  return pts;
+}
 function buildWalkPath(fromRoom, toRoom){
   const dFrom = DOORS[fromRoom], dTo = DOORS[toRoom];
   const aFrom = anchorPoint(fromRoom), aTo = anchorPoint(toRoom);
@@ -2340,7 +2429,10 @@ function sendOnBreak(){
   const a = candidates[Math.floor(Math.random()*candidates.length)];
   const areaId = COMMON_AREAS[Math.floor(Math.random()*COMMON_AREAS.length)];
   const area = ROOMS1.find(r=>r.id===areaId);
-  const destSeat = project(area.c + 1 + Math.random()*(area.w-2), area.r + 1 + Math.random()*(area.h-2), 2);
+  const destG = { gx: area.c + 0.8 + Math.random()*(area.w-1.6), gy: area.r + 0.8 + Math.random()*(area.h-1.6) };
+  const fromG = a.seatG || a.g;
+  const outPath = walkRoute(fromG, destG);
+  if (!outPath) return;
 
   a.onBreak = true;
   a.prevStatus = a.status;
@@ -2350,7 +2442,6 @@ function sendOnBreak(){
   refreshOpenPanels(a.id);
   logActivity(`🚶 ${a.name} menuju ${area.name} untuk istirahat`, a.id);
 
-  const outPath = buildWalkPath(a.room, areaId).concat([destSeat]);
 
   walkPath(a, outPath, () => {
     a.currentTask = 'Istirahat di ' + area.name;
@@ -2360,7 +2451,7 @@ function sendOnBreak(){
       a.currentTask = 'Kembali ke meja';
       renderAgents();
       refreshOpenPanels(a.id);
-      const backPath = buildWalkPath(areaId, a.room).concat([a.seatPos]);
+      const backPath = walkRoute(destG, fromG, a.seatPos) || [a.seatPos];
       walkPath(a, backPath, () => {
         a.onBreak = false;
         a.status = a.prevStatus;
