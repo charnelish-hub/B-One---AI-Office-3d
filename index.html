@@ -1585,7 +1585,7 @@ function addRefFiles(list){
   [...list].forEach(f=>{
     if (f.size > REF_MAX){ tooBig.push(f.name); return; }
     if (refDraft.files.some(x=>x.name===f.name && x.size===f.size)) return;
-    refDraft.files.push({ name:f.name, size:f.size, type:f.type, url:URL.createObjectURL(f) });
+    refDraft.files.push({ name:f.name, size:f.size, type:f.type, blob:f, url:URL.createObjectURL(f) });
   });
   refErr(tooBig.length ? `Melebihi 4 MB, tidak ditambahkan: ${tooBig.join(', ')}` : '');
   renderRefDraft();
@@ -1598,11 +1598,28 @@ document.getElementById('refFileInput').addEventListener('change', e=>{ addRefFi
   ['dragleave','drop'].forEach(t=>d.addEventListener(t,e=>{e.preventDefault();d.classList.remove('over');}));
   d.addEventListener('drop',e=>{ if(e.dataTransfer.files.length) addRefFiles(e.dataTransfer.files); });
 })();
+let REF_VIEW = null; // referensi tugas yang sedang dibuka di report
+async function saveRefFile(el, i){
+  const f = REF_VIEW && REF_VIEW.files[i]; if (!f) return;
+  const note = msg => { let n = el.parentNode.querySelector('.dlNote'); if(!n){ n=document.createElement('div'); n.className='dlNote'; n.style.cssText='font-size:9.5px;color:var(--muted);flex-basis:100%;'; el.parentNode.style.flexWrap='wrap'; el.parentNode.appendChild(n);} n.textContent = msg; };
+  let dl = null;
+  try { if (window.claude && typeof window.claude.use === 'function') dl = await window.claude.use('downloads'); } catch(e){ dl = null; }
+  if (dl){
+    try { await dl.save({ filename: f.name, data: f.blob }); note(''); }
+    catch(e){
+      const c = e && e.code;
+      note(c==='declined' ? 'Unduhan dibatalkan.' : c==='rejected_extension' ? 'Format ini tidak bisa diunduh dari tampilan artifact (dokumen tetap tersimpan di tugas).' : c==='rate_limited' ? 'Tunggu sebentar lalu coba lagi.' : 'Unduhan tidak tersedia di tampilan ini.');
+    }
+    return;
+  }
+  const a = document.createElement('a'); a.href = f.url; a.download = f.name; document.body.appendChild(a); a.click(); a.remove();
+}
 function refsHtml(refs){
+  REF_VIEW = refs;
   if (!refs || (!refs.links.length && !refs.files.length)) return '';
   return `<div class="reportField" style="margin-top:10px;"><b>Referensi</b><div class="refList">`+
     refs.links.map(l=>`<div class="refItem">🔗<a href="${escHtml(l)}" target="_blank" rel="noopener">${escHtml(l)}</a></div>`).join('')+
-    refs.files.map(f=>`<div class="refItem">${fileIcon(f.name)}<a href="${f.url}" download="${escHtml(f.name)}" title="Unduh ${escHtml(f.name)}">${escHtml(f.name)}</a><span class="sz">${fmtSize(f.size)}</span></div>`).join('')+
+    refs.files.map((f,i)=>`<div class="refItem">${fileIcon(f.name)}<a href="#" onclick="event.preventDefault();saveRefFile(this,${i})" title="Unduh ${escHtml(f.name)}">${escHtml(f.name)}</a><span class="sz">${fmtSize(f.size)}</span></div>`).join('')+
     `</div></div>`;
 }
 function openCreateTask(){
