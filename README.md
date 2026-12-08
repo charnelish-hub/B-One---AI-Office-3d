@@ -1,5 +1,7 @@
 # B One Corp — Office 3D Live (Divisi Training, AI Team)
 
+**Versi 1.2**
+
 Visualisasi kantor isometrik 3D (2 lantai) untuk Divisi Training B One Corp, lengkap dengan tim AI agent yang bekerja, berkoordinasi, dan bisa dipantau secara live. Satu file HTML statis (vanilla JS + SVG) — tanpa backend, tanpa build.
 
 ## Cara menjalankan
@@ -12,9 +14,13 @@ python3 -m http.server 8080   # lalu buka http://localhost:8080
 
 ## Fitur
 
-- **Kantor 3D 2 lantai** — Lobby, Diskusi, Training, Bermain, Tim Pelaksana, Dev & L&D, Pantry (Lt.1); Ruang Meeting, Koordinator AI, Manager (Lt.2). Geser, zoom, dan putar tampilan 3D.
-- **AI agent hidup** — duduk di kursi, saling berhadapan di ruang Dev & Pelaksana, berjalan ke area istirahat lewat koridor, ganti nama (tersimpan di `localStorage`).
+- **Kantor 3D 2 lantai** — Lobby, Diskusi, Training, Bermain, Tim Pelaksana, Dev & L&D, Pantry, Toilet (Lt.1); Ruang Meeting, Koordinator AI, Manager (Lt.2). Geser, zoom, dan putar tampilan 3D.
+- **Tema tampilan** — Terang, Gelap, dan Blueprint (tersimpan di browser).
+- **Edit Layout** — pindah/putar furnitur dan pintu, tambah/hapus item, perbesar/perkecil ruangan; layout tersimpan di browser dan bisa direset. Agent disembunyikan selama mode edit.
+- **AI agent hidup** — figur balok lengkap (kepala, lengan, tangan, kaki), duduk menghadap meja, mengetik saat bekerja, berjalan dengan arah hadap yang sesuai ke area istirahat. Agent hanya bisa berpindah ruangan lewat pintu (pathfinding A*).
+- **Profil agent bisa diedit** — nama, gender (♂/♀), beberapa job desk, dan keahlian; tersimpan di browser.
 - **Tugas otomatis sesuai job desk** — tombol ➕ Tugas: tugas dicocokkan ke agent paling relevan (atau pilih manual), lalu diproses sampai selesai.
+- **Referensi tugas** — lampirkan beberapa link dan dokumen (semua format, maks 4 MB per file) pada tugas.
 - **Panel kiri/kanan live** — Tugas Diberikan + Notifikasi (kiri), Aktivitas AI Agent (kanan).
 - **Log aktivitas** — riwayat lengkap kejadian tim.
 - **Report & dokumen** — tiap tugas menghasilkan dokumen (PDF/DOC/XLS/PPT) yang bisa dibuka dalam viewer dan di-review (Approve / Minta Revisi).
@@ -24,6 +30,13 @@ python3 -m http.server 8080   # lalu buka http://localhost:8080
 
 - Seluruh data (agent, tugas, report) adalah simulasi di sisi klien.
 - Alur: `AGENTS` → simulasi (`nudge`, `sendOnBreak`) → `refreshOpenPanels()` memperbarui semua panel.
+- Navigasi agent: `navPath()` (A* di grid 0,25 petak) + `stepOK()` memastikan dinding ruangan hanya ditembus lewat celah pintu.
+- Preferensi & edit disimpan di `localStorage`: `officeTheme`, `boc-office-layout`, `boc-office-names`, `boc-office-profiles`.
 - Validasi sintaks cepat: ekstrak isi `<script>` lalu `node --check`.
+
+## Riwayat versi
+
+- **1.2** — Tema Terang/Gelap/Blueprint; Edit Layout (pindah, putar, tambah, ubah ukuran); desain furnitur & dinding lebih realistis (bayangan lembut, kaca, lantai kayu, papan nama ruangan); Toilet; figur agent baru dengan gerakan berjalan/mengetik/duduk; edit nama, gender, dan job desk agent; referensi tugas (link & dokumen); navigasi agent lewat pintu.
+- **1.0** — Kantor 3D 2 lantai, tugas otomatis, panel live, log, report & dokumen, dashboard profil agent.
 
 Artifact live: https://claude.ai/artifact/9E6VNFX1fri61La96J8hfV
