@@ -1,6 +1,6 @@
 # B One Corp — Office 3D Live (Divisi Training, AI Team)
 
-**Versi 1.3**
+**Versi 1.4**
 
 Visualisasi kantor isometrik 3D (2 lantai) untuk Divisi Training B One Corp, lengkap dengan tim AI agent yang bekerja, berkoordinasi, dan bisa dipantau secara live. Satu file HTML statis (vanilla JS + SVG) — tanpa backend, tanpa build.
 
@@ -11,6 +11,21 @@ Buka `index.html` di browser, atau jalankan server statis:
 ```bash
 python3 -m http.server 8080   # lalu buka http://localhost:8080
 ```
+
+## Hub Server (v1.4) — hubungkan dengan Marketing Studio
+
+Server kecil (hanya pustaka bawaan Python) yang menghubungkan kantor Training dengan proyek *Marketing Studio 3D*:
+
+```bash
+python3 hub/hub_server.py                       # Hub + halaman Training di http://127.0.0.1:8780
+python3 hub/apply_marketing_patch.py ../marketing-office   # pasang widget Hub ke Marketing Studio (sekali saja)
+python3 server.py                               # di folder marketing-office, buka http://127.0.0.1:8765
+```
+
+- **Training**: buka `http://127.0.0.1:8780` → otomatis terhubung (tombol **🔗 Hub: ON**). Di form ➕ Tugas muncul pilihan *Divisi tujuan* (Training / Marketing). Tugas dari Marketing masuk otomatis ke agent yang sesuai job desk; saat selesai, status dikirim balik ke Marketing.
+- **Marketing**: widget **Hub · Training** (pojok kanan bawah) menampilkan tugas masuk (Kerjakan / Selesai + catatan) dan form kirim tugas ke Training.
+- API: `/api/hub/ping`, `/state`, `/task`, `/inbox?division=`, `/update`, `/events` (JSON, CORS terbuka). Data disimpan di `hub/hub-data.json` (diabaikan git).
+- Artifact/halaman `https` tidak bisa mengakses `http://localhost`; gunakan Hub lewat alamat lokal di atas. Hub hanya berjalan di `127.0.0.1` secara bawaan (`HUB_HOST=0.0.0.0` untuk jaringan lokal).
 
 ## Fitur
 
@@ -33,11 +48,12 @@ python3 -m http.server 8080   # lalu buka http://localhost:8080
 - Seluruh data (agent, tugas, report) adalah simulasi di sisi klien.
 - Alur: `AGENTS` → simulasi (`nudge`, `sendOnBreak`) → `refreshOpenPanels()` memperbarui semua panel.
 - Navigasi agent: `navPath()` (A* di grid 0,25 petak) + `stepOK()` memastikan dinding ruangan hanya ditembus lewat celah pintu.
-- Preferensi & edit disimpan di `localStorage`: `officeTheme`, `boc-office-layout`, `boc-office-names`, `boc-office-profiles`, `boc-office-auto`, `boc-office-version`, `boc-office-version-remember`.
+- Preferensi & edit disimpan di `localStorage`: `officeTheme`, `boc-office-layout`, `boc-office-names`, `boc-office-profiles`, `boc-office-auto`, `boc-office-version`, `boc-office-version-remember`, `boc-hub-url`, `boc-hub-on`.
 - Validasi sintaks cepat: ekstrak isi `<script>` lalu `node --check`.
 
 ## Riwayat versi
 
+- **1.4** — Hub Server: kirim/terima tugas lintas divisi dengan Marketing Studio 3D (server + widget); pemilih versi memuat v1.4/v1.3/v1.2/v1.0.
 - **1.3** — Layar pemilih versi (v1.3 / v1.2 / v1.0, bisa diingat); tombol ⚡ Auto ON/OFF.
 - **1.2** — Tema Terang/Gelap/Blueprint; Edit Layout (pindah, putar, tambah, ubah ukuran); desain furnitur & dinding lebih realistis (bayangan lembut, kaca, lantai kayu, papan nama ruangan); Toilet; figur agent baru dengan gerakan berjalan/mengetik/duduk; edit nama, gender, dan job desk agent; referensi tugas (link & dokumen); navigasi agent lewat pintu.
 - **1.0** — Kantor 3D 2 lantai, tugas otomatis, panel live, log, report & dokumen, dashboard profil agent.
