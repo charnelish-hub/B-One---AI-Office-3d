@@ -1,6 +1,6 @@
 # B One Corp — Office 3D Live (Divisi Training, AI Team)
 
-**Versi 1.2**
+**Versi 1.3**
 
 Visualisasi kantor isometrik 3D (2 lantai) untuk Divisi Training B One Corp, lengkap dengan tim AI agent yang bekerja, berkoordinasi, dan bisa dipantau secara live. Satu file HTML statis (vanilla JS + SVG) — tanpa backend, tanpa build.
 
@@ -14,6 +14,8 @@ python3 -m http.server 8080   # lalu buka http://localhost:8080
 
 ## Fitur
 
+- **Pemilih versi** — saat dibuka muncul layar *Pilih Versi* (v1.3, v1.2, v1.0). Tombol **🔖 Versi** di header membukanya lagi; opsi *Ingat pilihan saya* melewati layar ini. Versi lama disematkan di dalam `index.html`, jadi tetap satu file.
+- **Auto ON/OFF** — tombol **⚡ Auto** menyalakan/mematikan pergerakan otomatis agent (istirahat & aktivitas).
 - **Kantor 3D 2 lantai** — Lobby, Diskusi, Training, Bermain, Tim Pelaksana, Dev & L&D, Pantry, Toilet (Lt.1); Ruang Meeting, Koordinator AI, Manager (Lt.2). Geser, zoom, dan putar tampilan 3D.
 - **Tema tampilan** — Terang, Gelap, dan Blueprint (tersimpan di browser).
 - **Edit Layout** — pindah/putar furnitur dan pintu, tambah/hapus item, perbesar/perkecil ruangan; layout tersimpan di browser dan bisa direset. Agent disembunyikan selama mode edit.
@@ -31,11 +33,12 @@ python3 -m http.server 8080   # lalu buka http://localhost:8080
 - Seluruh data (agent, tugas, report) adalah simulasi di sisi klien.
 - Alur: `AGENTS` → simulasi (`nudge`, `sendOnBreak`) → `refreshOpenPanels()` memperbarui semua panel.
 - Navigasi agent: `navPath()` (A* di grid 0,25 petak) + `stepOK()` memastikan dinding ruangan hanya ditembus lewat celah pintu.
-- Preferensi & edit disimpan di `localStorage`: `officeTheme`, `boc-office-layout`, `boc-office-names`, `boc-office-profiles`.
+- Preferensi & edit disimpan di `localStorage`: `officeTheme`, `boc-office-layout`, `boc-office-names`, `boc-office-profiles`, `boc-office-auto`, `boc-office-version`, `boc-office-version-remember`.
 - Validasi sintaks cepat: ekstrak isi `<script>` lalu `node --check`.
 
 ## Riwayat versi
 
+- **1.3** — Layar pemilih versi (v1.3 / v1.2 / v1.0, bisa diingat); tombol ⚡ Auto ON/OFF.
 - **1.2** — Tema Terang/Gelap/Blueprint; Edit Layout (pindah, putar, tambah, ubah ukuran); desain furnitur & dinding lebih realistis (bayangan lembut, kaca, lantai kayu, papan nama ruangan); Toilet; figur agent baru dengan gerakan berjalan/mengetik/duduk; edit nama, gender, dan job desk agent; referensi tugas (link & dokumen); navigasi agent lewat pintu.
 - **1.0** — Kantor 3D 2 lantai, tugas otomatis, panel live, log, report & dokumen, dashboard profil agent.
 
