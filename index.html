@@ -1534,18 +1534,33 @@ const STOPWORDS = new Set(['dan','di','ke','dari','yang','untuk','pada','dengan'
 function keywordsOf(text){
   return (text||'').toLowerCase().replace(/[^a-z0-9\s]/g,' ').split(/\s+/).filter(w=>w.length>=4 && !STOPWORDS.has(w));
 }
-function agentCorpus(a){
-  if (!a._corpus) a._corpus = keywordsOf([a.name, roomNameOf(a.room), a.tasks.join(' ')].join(' '));
-  return a._corpus;
+function stemEq(x,y){ if (x===y) return true; const n=Math.min(x.length,y.length); return n>=5 && x.slice(0,5)===y.slice(0,5); }
+function hasWord(list,w){ return list.some(c=>stemEq(c,w)); }
+// bobot: keahlian (skill) 3, job desk 2, nama/ruangan/tugas berjalan 1
+function agentScore(a, words){
+  const p = profileOf(a.id);
+  const sk = p.skills.map(k=>({k, w:keywordsOf(k)}));
+  const jd = keywordsOf(p.jobdesk);
+  const gen = keywordsOf([a.name, roomNameOf(a.room), a.tasks.join(' ')].join(' '));
+  let score = 0; const hit = new Set();
+  words.forEach(w=>{
+    let best = 0;
+    sk.forEach(o=>{ if (hasWord(o.w,w)){ best = Math.max(best,3); hit.add(o.k); } });
+    if (hasWord(jd,w)) best = Math.max(best,2);
+    if (hasWord(gen,w)) best = Math.max(best,1);
+    score += best;
+  });
+  return { score, skills:[...hit] };
 }
-function matchScore(a, words){ return words.filter(w=>agentCorpus(a).includes(w)).length; }
 function autoAssignAgent(desc){
   const words = keywordsOf(desc);
-  let bestScore = 0;
-  AGENTS.forEach(a=>{ const s = matchScore(a, words); if (s > bestScore) bestScore = s; });
-  let candidates = bestScore > 0 ? AGENTS.filter(a=>matchScore(a, words) === bestScore) : [AGENTS.find(x=>x.id==='koor')];
-  candidates.sort((x,y)=> (x.tasks.length - y.tasks.length) || ((x.status==='idle'?0:1) - (y.status==='idle'?0:1)));
-  return candidates[0];
+  const res = AGENTS.map(a=>({a, ...agentScore(a, words)}));
+  const top = Math.max(0, ...res.map(r=>r.score));
+  let cands = top > 0 ? res.filter(r=>r.score===top) : [{a:AGENTS.find(x=>x.id==='koor'), skills:[]}];
+  cands.sort((x,y)=> (x.a.tasks.length - y.a.tasks.length) || ((x.a.status==='idle'?0:1) - (y.a.status==='idle'?0:1)));
+  const w = cands[0];
+  w.a._lastSkillMatch = w.skills;
+  return w.a;
 }
 
 /* ============ BUAT TUGAS BARU (oleh Manager) — otomatis dikoordinasikan ============ */
@@ -1558,11 +1573,11 @@ function dispatchTask(desc, chosenId, refs){
   a.tasks.unshift(desc);               // new task goes straight to the top
   a.currentTask = desc;                 // and becomes what they're doing now
   if (a.status === 'idle' || a.status === 'waiting') a.status = 'running';
-  const item = { id:'tsk'+(++taskSeq), desc, agentId:a.id, auto, status:'in_progress', createdAt:Date.now(), doneAt:null, docReviews:{}, refs: refs ? { links:refs.links.slice(), files:refs.files.slice() } : { links:[], files:[] } };
+  const item = { id:'tsk'+(++taskSeq), desc, agentId:a.id, auto, skillMatch: auto ? (a._lastSkillMatch||[]).slice() : [], status:'in_progress', createdAt:Date.now(), doneAt:null, docReviews:{}, refs: refs ? { links:refs.links.slice(), files:refs.files.slice() } : { links:[], files:[] } };
   item.docs = docsForTask(item); // dokumen hasil kerja (modul/exam/data/laporan) terdeteksi dari deskripsi tugas
   TASK_QUEUE.unshift(item);
   const nRef = item.refs.links.length + item.refs.files.length;
-  logActivity(`📥 Tugas baru untuk ${a.name}: "${desc}" ${auto?'(otomatis sesuai job desk)':'(ditugaskan manual)'}${nRef?` · ${nRef} referensi`:''}`, a.id);
+  logActivity(`📥 Tugas baru untuk ${a.name}: "${desc}" ${auto?'(otomatis sesuai job desk'+(item.skillMatch.length?' · skill: '+item.skillMatch.join(', '):'')+')':'(ditugaskan manual)'}${nRef?` · ${nRef} referensi`:''}`, a.id);
   const lifeMs = 14000 + Math.random()*16000; // simulasi waktu pengerjaan sampai selesai
   setTimeout(()=>{
     item.status = 'done';
@@ -1713,7 +1728,7 @@ function renderTaskQueue(){
       <div class="dashDot" style="background:${a?a.color:'#888'}"></div>
       <div class="taskInfo">
         <div class="taskDesc">${item.desc}</div>
-        <div class="taskMeta">${a?a.name:'-'} · ${item.auto?'otomatis sesuai job desk':'ditugaskan manual'}</div>
+        <div class="taskMeta">${a?a.name:'-'} · ${item.auto?'otomatis sesuai job desk':'ditugaskan manual'}${item.skillMatch&&item.skillMatch.length?' · 🎯 '+item.skillMatch.map(escHtml).join(', '):''}</div>
         ${item.refs && (item.refs.links.length||item.refs.files.length) ? `<div class="taskRefs">${item.refs.links.length?`🔗 ${item.refs.links.length} link `:''}${item.refs.files.length?`📎 ${item.refs.files.length} dokumen`:''}</div>` : ''}
         <div class="taskTime">⏱ ${fmtTime(item.createdAt)}</div>
       </div>
