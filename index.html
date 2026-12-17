@@ -191,6 +191,30 @@
   .pfDesk{font-size:10px;color:var(--muted);line-height:1.4;margin-bottom:8px;min-height:28px;}
   .pfTags{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:9px;}
   @keyframes skFill{from{width:0}to{width:100%}}
+  
+  .histCard{width:900px;max-width:94vw;}
+  .histTabs{display:flex;gap:6px;margin:10px 0 8px;flex-wrap:wrap;align-items:center;}
+  .histTab{padding:6px 12px;border-radius:8px;border:1px solid var(--border);background:var(--panel2);color:var(--text);font-size:11px;font-weight:600;cursor:pointer;}
+  .histTab.on{background:#2f6bf0;border-color:#1f56c9;color:#fff;}
+  .histBar{display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap;font-size:11px;color:var(--muted);}
+  .histBar select{padding:4px 8px;border-radius:6px;border:1px solid var(--border);background:var(--panel2);color:var(--text);font-size:11px;}
+  .hRow{display:flex;gap:10px;align-items:flex-start;padding:9px 10px;border:1px solid var(--border);border-radius:9px;background:var(--panel2);margin-bottom:6px;}
+  .hRow.click{cursor:pointer;} .hRow.click:hover{border-color:#2f6bf0;}
+  .hDot{width:10px;height:10px;border-radius:50%;margin-top:4px;flex:none;}
+  .hMain{flex:1;min-width:0;} .hTitle{font-size:12px;font-weight:700;color:var(--text);} .hMeta{font-size:10px;color:var(--muted);margin-top:2px;}
+  .hChips{display:flex;gap:4px;flex-wrap:wrap;margin-top:5px;}
+  .hChip{font-size:9.5px;font-weight:600;padding:2px 7px;border-radius:5px;background:#1b2233;color:#cfe0ff;border:1px solid var(--border);cursor:pointer;}
+  .hChip.plain{cursor:default;}
+  .hBtn{font-size:10.5px;font-weight:700;padding:5px 10px;border-radius:7px;border:1px solid #1f56c9;background:#2f6bf0;color:#fff;cursor:pointer;white-space:nowrap;}
+  .hBtn.alt{background:var(--panel2);color:var(--text);border-color:var(--border);}
+  .hBtn:disabled{opacity:.5;cursor:default;}
+  .hSec{font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:12px 0 6px;}
+  .hGrid{display:grid;grid-template-columns:150px 1fr;gap:6px 10px;font-size:11px;}
+  .hGrid b{color:var(--muted);font-weight:600;}
+  .hRes{border:1px solid var(--border);border-radius:9px;padding:10px;background:var(--panel2);margin-top:6px;font-size:11px;}
+  .hRes a{color:#2f6bf0;font-weight:700;word-break:break-all;}
+  .hEmpty{padding:18px;text-align:center;font-size:11px;color:var(--muted);}
+  .hLv{display:inline-block;min-width:22px;text-align:center;font-weight:800;color:#0e8a63;}
   .skRow{display:grid;grid-template-columns:1fr 44px 70px 54px;gap:6px;align-items:center;margin:5px 0;font-size:10.5px;}
   .skName{color:var(--text);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   .skLv{color:#0e8a63;font-weight:700;font-size:10px;}
@@ -323,6 +347,7 @@
         <button id="btnCreateTask" class="wide" title="Berikan tugas baru — AI agent otomatis berkoordinasi sesuai job desk">➕ Tugas</button>
         <button id="btnDashboard" class="wide" title="Tampilkan/sembunyikan panel Tugas Diberikan & Aktivitas AI Agent">📋 Koordinasi</button>
         <button id="btnProfile" class="wide" title="Dashboard profil semua AI agent">👤 Profil</button>
+        <button id="btnHistory" class="wide" title="Riwayat tugas selesai, pelatihan skill, dan sumber belajar">🗂 Riwayat</button>
         <button id="btnHub" class="wide" title="Hubungkan ke Hub Server (Marketing Studio)">🔗 Hub: OFF</button>
         <button id="btnAuto" class="wide" title="Aktifkan/matikan pergerakan otomatis agent (istirahat & aktivitas)">⚡ Auto: ON</button>
         <button id="btnVersion" class="wide" title="Pilih versi aplikasi">🔖 Versi</button>
@@ -443,6 +468,8 @@
     <button id="taskSubmitBtn" style="width:100%;padding:9px;border-radius:8px;border:none;background:var(--good);color:#06281c;font-weight:700;font-size:12px;cursor:pointer;">Kirim Tugas</button>
   </div>
 </div>
+
+<div class="modalOverlay" id="histOv" style="display:none;"><div class="modalCard histCard"><button class="modalClose" id="histClose">✕</button><div style="font-size:15px;font-weight:800;color:var(--text);">🗂 Riwayat &amp; Pelatihan</div><div id="histBody"></div></div></div>
 
 <div class="modalOverlay" id="activityLogOverlay" style="display:none;">
   <div class="modalCard" style="width:420px;max-width:94vw;">
@@ -1566,31 +1593,51 @@ function addSkillXp(a, k, amt){
 }
 const TRAINING = {};   // agentId -> {skill, start, ms}
 function trainSkill(id, k){
-  const a = AGENTS.find(x=>x.id===id); if (!a || TRAINING[id]) return;
-  if (levelOf(id,k) >= LV_XP.length){ return; }
-  const ms = 6000;
-  TRAINING[id] = { skill:k, start:Date.now(), ms };
-  a._preTrainTask = a.currentTask; a.currentTask = 'Pelatihan skill: ' + k;
+  const a = AGENTS.find(x=>x.id===id); if (!a || TRAINING[id]) return false;
+  if (levelOf(id,k) >= LV_XP.length) return false;
+  const res = resourceFor(id,k);
+  const ms = 6000, task = 'Pelatihan skill: ' + k + ' — ' + res.t;
+  TRAINING[id] = { skill:k, start:Date.now(), ms, res, task };
+  a._preTrainTask = a.currentTask; a.currentTask = task;
   if (a.status === 'idle' || a.status === 'waiting') a.status = 'running';
-  logActivity(`📚 ${a.name} mulai pelatihan skill ${k} (Lv ${levelOf(id,k)})`, a.id);
-  renderAgents(); refreshOpenPanels(a.id); if (profileOpen) renderProfileDashboard();
+  logActivity(`📚 ${a.name} mulai belajar ${k} dari "${res.t}" (${res.s})`, a.id);
+  renderAgents(); refreshOpenPanels(a.id); refreshTrainUi();
   setTimeout(()=>{
     const gain = 18 + Math.floor(Math.random()*13);
+    const xp0 = xpOf(id,k), lv0 = levelOf(id,k);
     delete TRAINING[id];
-    if (a.currentTask === 'Pelatihan skill: ' + k) a.currentTask = a._preTrainTask !== undefined ? a._preTrainTask : a.tasks[0];
+    if (a.currentTask === task) a.currentTask = a._preTrainTask !== undefined ? a._preTrainTask : a.tasks[0];
     if (!a.onBreak) a.status = a.tasks.length ? 'running' : 'idle';
     addSkillXp(a, k, gain);
+    pushTrainLog({ id:'trn'+Date.now().toString(36)+Math.floor(Math.random()*1e3), ts:Date.now(), agentId:id, skill:k, gain, xp0, xp1:xpOf(id,k), lv0, lv1:levelOf(id,k), res });
     logActivity(`✅ ${a.name} selesai berlatih ${k} (+${gain} XP → Lv ${levelOf(id,k)})`, a.id);
-    renderAgents(); refreshOpenPanels(a.id); if (profileOpen) renderProfileDashboard();
+    renderAgents(); refreshOpenPanels(a.id); refreshTrainUi();
   }, ms);
+  return true;
 }
+function trainAllAgents(){
+  let n = 0;
+  AGENTS.forEach(a=>{ if (!TRAINING[a.id] && profileOf(a.id).skills.some(k=>levelOf(a.id,k)<LV_XP.length)){ trainAllSkills(a.id); n++; } });
+  logActivity(`🎓 Pelatihan massal dimulai untuk ${n} agent`, null);
+  refreshTrainUi();
+  return n;
+}
+function trainingActiveCount(){ return Object.keys(TRAINING).length + Object.keys(TRAIN_QUEUE).length; }
+const TRAIN_QUEUE = {};   // agentId -> true selama rantai 'latih semua skill' berjalan
 function trainAllSkills(id){
-  const p = profileOf(id), a = AGENTS.find(x=>x.id===id); if (!a || TRAINING[id]) return;
+  const p = profileOf(id), a = AGENTS.find(x=>x.id===id); if (!a || TRAINING[id] || TRAIN_QUEUE[id]) return;
   const todo = p.skills.filter(k=>levelOf(id,k) < LV_XP.length).sort((x,y)=>xpOf(id,x)-xpOf(id,y));
   if (!todo.length) return;
+  TRAIN_QUEUE[id] = true;
   let i = 0;
-  const next = ()=>{ if (i >= todo.length) return; trainSkill(id, todo[i++]); if (i < todo.length) setTimeout(function w(){ TRAINING[id] ? setTimeout(w,500) : next(); }, 6600); };
-  next();
+  const step = ()=>{
+    if (i >= todo.length){ delete TRAIN_QUEUE[id]; refreshTrainUi(); return; }
+    if (TRAINING[id]){ setTimeout(step, 400); return; }
+    const k = todo[i++];
+    if (!trainSkill(id, k)){ setTimeout(step, 400); return; }
+    setTimeout(step, 6300);
+  };
+  step();
 }
 function skillTagsHtml(a){
   return profileOf(a.id).skills.map(k=>`<span class="pfTag">${escHtml(k)} <b style="color:#7cf0c0">Lv${levelOf(a.id,k)}</b></span>`).join('');
@@ -1605,7 +1652,8 @@ function skillTrainBoxHtml(a){
       <button class="skBtn" ${max||busy?'disabled':''} onclick="trainSkill('${a.id}', ${JSON.stringify(k).replace(/"/g,'&quot;')})">${act?'Berlatih…':max?'Maks':'Latih'}</button></div>`;
   }).join('');
   return `<div class="pfBox"><h4>Pelatihan Skill</h4>${rows||'<div style="font-size:10.5px;color:var(--muted)">Belum ada skill</div>'}
-    <div style="margin-top:8px"><button class="skBtn" ${tr?'disabled':''} onclick="trainAllSkills('${a.id}')">🎓 Latih semua skill</button></div>
+    ${tr?`<div style="font-size:10.5px;margin-top:6px;color:var(--text)">📖 Mempelajari: <a href="${escHtml(tr.res.u)}" target="_blank" rel="noopener noreferrer" style="color:#2f6bf0;font-weight:700;">${escHtml(tr.res.t)}</a> <span style="color:var(--muted)">(${escHtml(tr.res.s)})</span></div>`:''}
+    <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"><button class="skBtn" ${tr||TRAIN_QUEUE[a.id]?'disabled':''} onclick="trainAllSkills('${a.id}')">🎓 Latih semua skill</button><button class="skBtn" style="background:#fff;color:#1f56c9;" onclick="openHistory('train','${a.id}')">🗂 Riwayat pelatihan</button></div>
     <div style="font-size:9.5px;color:var(--muted);margin-top:6px">Level naik dari pelatihan (+XP) dan dari tugas yang sesuai skill. Level tinggi = lebih diprioritaskan saat tugas dibagi otomatis.</div></div>`;
 }
 function stemEq(x,y){ if (x===y) return true; const n=Math.min(x.length,y.length); return n>=5 && x.slice(0,5)===y.slice(0,5); }
@@ -1662,7 +1710,7 @@ function dispatchTask(desc, chosenId, refs){
       a.currentTask = a.tasks[0];
       if (!a.onBreak) a.status = a.tasks.length ? 'running' : 'idle';
     }
-    { const sm = agentScore(a, keywordsOf(desc)).skills; sm.forEach(k=>addSkillXp(a,k,8)); item.xpSkills = sm; }
+    { const sm = agentScore(a, keywordsOf(desc)).skills; sm.forEach(k=>addSkillXp(a,k,8)); item.xpSkills = sm; persistTaskHistory(item); }
     renderAgents();
     refreshOpenPanels(a.id);
     logActivity(`✅ ${a.name} menyelesaikan tugas: "${desc}"`, a.id);
@@ -1975,6 +2023,7 @@ function taskReportFor(item){
       ? `Tugas diselesaikan sesuai job desk, hasil berupa ${output.toLowerCase()} siap direview.`
       : `Masih berjalan — estimasi selesai dalam beberapa saat lagi sesuai antrian kerja agent.`,
     body: [
+      ...taskReportExtras(item),
       `Tugas <b>"${item.desc}"</b> ditugaskan ${item.auto?'secara otomatis oleh sistem koordinasi sesuai job desk':'secara manual'} kepada <b>${a?a.name:'-'}</b> (${a?roomNameOf(a.room):'-'}), diberikan pukul ${fmtTime(item.createdAt)}.`,
       `Status saat ini: <b>${item.status==='done'?'Selesai':'Sedang diproses'}</b>. Output yang dihasilkan: ${output}.`,
       item.status === 'done'
@@ -2329,6 +2378,7 @@ function renderProfileDashboard(){
   }).join('');
   el.innerHTML = `
     <div class="pfStats">${stats.map(([n,l])=>`<div class="pfStat"><div class="n">${n}</div><div class="l">${l}</div></div>`).join('')}</div>
+    <div style="margin:0 0 8px;display:flex;gap:6px;flex-wrap:wrap;"><button class="skBtn" ${trainingActiveCount()?'disabled':''} onclick="trainAllAgents()">${trainingActiveCount()?'⏳ Pelatihan berjalan ('+trainingActiveCount()+')':'🎓 Latih Semua Agent'}</button><button class="skBtn" style="background:#fff;color:#1f56c9;" onclick="openHistory('train')">🗂 Riwayat pelatihan</button></div>
     <div class="pfFilters">${PROFILE_FILTERS.map(x=>`<button class="pfChip ${x.id===profileFilter?'active':''}" onclick="setProfileFilter('${x.id}')">${x.label}</button>`).join('')}</div>
     <div class="pfGrid">${cards}</div>`;
 }
@@ -2901,6 +2951,155 @@ async function hubPoll(){
   }
   if (on === '1' && url) hubConnect(url, true);
 })();
+
+/* ============ SUMBER BELAJAR (dikurasi dari internet) ============ */
+// Daftar rujukan dikumpulkan lewat pencarian web saat fitur ini dibuat (Des 2026).
+// Aplikasi TIDAK mengunduh isi halaman secara live: yang disimpan adalah judul, tautan, sumber,
+// dan ringkasan singkat; agent "mempelajari" satu rujukan tiap sesi pelatihan (bergilir).
+const SKILL_RES = {"Customer Service":[{"t":"4 essentials for training customer service receptionists","u":"https://trainingindustry.com/articles/workforce-development/4-essentials-for-training-customer-service-receptionists/","s":"trainingindustry.com","d":"Pelatihan customer service untuk front office: menangani percakapan sulit, memberi dukungan, dan menyelesaikan masalah pelanggan."},{"t":"Customer service support training (HubSpot)","u":"https://blog.hubspot.com/service/customer-service-support-training","s":"hubspot.com","d":"Panduan menyusun program pelatihan layanan pelanggan, skill yang paling penting, dan di mana mencari materi."}],"Resepsionis":[{"t":"Receptionist training: 12 essential skills","u":"https://www.coursebox.ai/blog/receptionist-training","s":"coursebox.ai","d":"12 skill inti resepsionis (komunikasi, teknologi, layanan prima) plus kerangka membangun program pelatihannya."},{"t":"New employee training guide for receptionists","u":"https://trainual.com/manual/new-employee-training-guide-for-receptionists","s":"trainual.com","d":"Panduan onboarding resepsionis: kejelasan peran, serah terima yang rapi, dan hasil yang terukur."}],"Pencatatan Tamu":[{"t":"Visitor management: 6 steps","u":"https://www.greetly.com/blog/visitor-management-techniques-steps","s":"greetly.com","d":"Enam langkah mengelola tamu: sambut, identifikasi, sign-in, beri tahu tuan rumah, check-out, dan jaga log."},{"t":"A beginner's guide to visitor logs","u":"https://envoy.com/visitor-management/visitor-logs-beginners-guide","s":"envoy.com","d":"Pengantar buku tamu: dari lembar kertas, spreadsheet, sampai log digital."}],"Strategi":[{"t":"How to create an L&D strategy (IMD)","u":"https://www.imd.org/blog/learning-and-development/learning-development-strategy/","s":"imd.org","d":"Menyelaraskan inisiatif pembelajaran dengan tujuan bisnis dan membuat strategi yang fleksibel menghadapi perubahan."},{"t":"Essential components of a successful L&D strategy","u":"https://www.mckinsey.com/business-functions/organization/our-insights/the-essential-components-of-a-successful-l-and-d-strategy","s":"mckinsey.com","d":"Komponen strategi pembelajaran yang mendukung pengembangan kapabilitas perusahaan secara tepat waktu dan hemat biaya."}],"Budgeting":[{"t":"What to include in your L&D budget (ATD)","u":"https://www.td.org/content/atd-blog/what-you-need-to-include-in-your-l-and-d-budget","s":"td.org","d":"Pertimbangan menyusun anggaran L&D, menganalisis pengeluaran lalu, dan menunjukkan dampak bisnis."},{"t":"L&D budget guide with template","u":"https://cloudassess.com/blog/learning-and-development-budget/","s":"cloudassess.com","d":"Enam jenis biaya training dan delapan langkah menyusun anggaran, plus template."}],"Approval":[{"t":"Approval process workflow (Atlassian)","u":"https://www.atlassian.com/work-management/project-management/approval-process-workflow","s":"atlassian.com","d":"Urutan langkah untuk meninjau, memvalidasi, dan menyetujui dokumen atau aktivitas bisnis, serta cara menyederhanakannya."},{"t":"Approval workflow best practices (Teamwork)","u":"https://www.teamwork.com/blog/approval-workflow-best-practices/","s":"teamwork.com","d":"Metrik alur persetujuan: waktu siklus, tingkat persetujuan pertama, dan frekuensi hambatan."}],"Leadership":[{"t":"Delegating effectively (CCL)","u":"https://www.ccl.org/leadership-solutions/leadership-topics/delegating-effectively","s":"ccl.org","d":"Delegasi sebagai kunci kepemimpinan dan pengembangan anggota tim."},{"t":"6 ways to improve your delegation skills as a leader","u":"https://www.shrm.org/executive-network/insights/6-ways-to-improve-your-delegation-skills-as-a-leader","s":"shrm.org","d":"Enam cara pemimpin memperbaiki delegasi agar kekuatan tim terpakai dan anggota berkembang."}],"Koordinasi Tim":[{"t":"What is teamwork (monday.com)","u":"https://monday.com/blog/project-management/what-is-teamwork/","s":"monday.com","d":"Kepemilikan yang jelas, progres terlihat, dan koordinasi yang tahan terhadap tenggat serta prioritas yang berubah."},{"t":"Teams (OPM performance management)","u":"https://opm.gov/policy-data-oversight/performance-management/teams","s":"opm.gov","d":"Tim sebagai dua orang atau lebih yang mengoordinasikan aktivitas untuk tujuan bersama."}],"Delegasi Tugas":[{"t":"Learning how to delegate as a leader (O'Reilly)","u":"https://oreilly.com/content/learning-how-to-delegate-as-a-leader","s":"oreilly.com","d":"Langkah delegasi: definisikan tugas, pilih orang yang tepat, jelaskan tujuan dan hasil, tetapkan tenggat."},{"t":"11 tips on how to delegate (HubSpot)","u":"https://blog.hubspot.com/the-hustle/how-to-delegate","s":"hubspot.com","d":"Tips mendelegasikan agar tim fokus pada pekerjaan bernilai tinggi dan tidak kelebihan beban."}],"Monitoring":[{"t":"Five steps to effective performance monitoring (Slack)","u":"https://slack.com/blog/productivity/from-guesswork-to-growth-five-steps-to-effective-performance-monitoring","s":"slack.com","d":"Memantau progres terhadap tujuan secara berkelanjutan untuk menemukan masalah lebih awal."},{"t":"Team performance monitoring and assessment (UCSD)","u":"https://psychiatry.ucsd.edu/research/programs-centers/instep/tools-resource/team-development-interventions/team-performance-mon-and-assess.html","s":"psychiatry.ucsd.edu","d":"Memantau proses dan kinerja tim secara dinamis untuk penyesuaian berbasis data."}],"Reporting":[{"t":"How to build an L&D report: 7 key steps","u":"https://trainingindustry.com/articles/strategy-alignment-and-planning/how-to-build-an-ld-report-7-key-steps/","s":"trainingindustry.com","d":"Menyusun laporan L&D yang meringkas efektivitas program kepada pemangku kepentingan."},{"t":"Why training reports may undersell strong L&D work","u":"https://www.td.org/content/atd-blog/why-training-reports-may-undersell-strong-l-and-d-work","s":"td.org","d":"Lima prinsip menyajikan laporan training: ringkasan eksekutif, bukti relevan, dan rekomendasi yang bisa ditindaklanjuti."}],"Strategi L&D":[{"t":"L&D strategy: how to create an effective one (Valamis)","u":"https://www.valamis.com/blog/learning-and-development-strategy","s":"valamis.com","d":"Tujuan strategi L&D, pemangku kepentingan, dan enam langkah membangunnya."},{"t":"Learning and development strategy (D2L)","u":"https://www.d2l.com/blog/learning-and-development-strategy/","s":"d2l.com","d":"Kerangka lima pilar untuk menilai kematangan L&D dan memprioritaskan kesenjangan."}],"Needs Analysis":[{"t":"Assess training needs: conducting needs analysis (CDC)","u":"https://cdc.gov/training-development/php/about/assess-training-needs-conducting-needs-analysis.html","s":"cdc.gov","d":"Needs assessment mengidentifikasi kesenjangan pengetahuan atau skill dan menentukan apakah training memang diperlukan."},{"t":"How to conduct a training needs assessment (SHRM)","u":"https://shrm.org/topics-tools/tools/how-to-guides/how-to-conduct-training-needs-assessment","s":"shrm.org","d":"Analisis kesenjangan, survei, dan prioritisasi kebutuhan training sesuai tujuan organisasi."}],"Kurikulum":[{"t":"Designing your course (Cornell)","u":"https://teaching.cornell.edu/node/117","s":"teaching.cornell.edu","d":"Memahami peran kursus dalam kurikulum dan profil peserta sebelum mulai merancang."},{"t":"Toolkit: curriculum design (UDMercy)","u":"https://cetl.udmercy.edu/?p=7467","s":"cetl.udmercy.edu","d":"Panduan langkah demi langkah menyusun dan menyegarkan kurikulum secara sistematis."}],"Modul Training":[{"t":"A trainer's guide: design and deliver training with impact (NDI)","u":"https://www.ndi.org/sites/default/files/trainers_guide_english.pdf","s":"ndi.org","d":"Manual merancang, menyiapkan, menyampaikan, dan mengevaluasi program training."},{"t":"The ADDIE model for instructional design explained (ATD)","u":"https://td.org/content/newsletter/all-about-addie","s":"td.org","d":"Struktur ADDIE untuk merancang kurikulum, apa pun metode penyampaiannya."}],"Instructional Design":[{"t":"The ADDIE model (Lumen Learning)","u":"https://courses.lumenlearning.com/wm-humanresourcesmgmt/chapter/the-addie-model/","s":"courses.lumenlearning.com","d":"Lima tahap ADDIE: Analysis, Design, Development, Implementation, Evaluation."},{"t":"ADDIE model (UW Bothell)","u":"https://www.uwb.edu/it/addie","s":"uwb.edu","d":"ADDIE sebagai siklus berkelanjutan dengan batas tahap yang saling tumpang tindih."}],"Silabus":[{"t":"Plan and refine your course (Duke)","u":"https://ctl.duke.edu/resources/art-and-science-of-teaching/plan-and-refine-your-course/","s":"ctl.duke.edu","d":"Menulis tujuan pembelajaran dan template silabus untuk membantu menyusun silabus."},{"t":"Course and syllabus design (Caltech)","u":"https://ctlo.caltech.edu/universityteaching/resources/courses/course-and-syllabus-design","s":"ctlo.caltech.edu","d":"Dari fase desain awal kursus sampai merapikan dan membagikan silabus."}],"Desain Slide":[{"t":"Design principles for slides (Public Speaking Principles)","u":"https://courses.lumenlearning.com/suny-publicspeakingprinciples/chapter/chapter-13-design-principles/","s":"courses.lumenlearning.com","d":"Prinsip desain slide: singkat, satu ide per slide, dan fokus pada pesan serta audiens."},{"t":"How to design slides for oral presentations (OISE)","u":"https://www.oise.utoronto.ca/skillshub/node/67","s":"oise.utoronto.ca","d":"Slide harus mendukung presentasi, bukan menggantikannya; ringkas dan perhatian tetap pada penyaji."}],"Onboarding":[{"t":"8 onboarding best practices (ADP)","u":"https://www.adp.com/spark/articles/2025/01/8-onboarding-best-practices-to-boost-new-hire-engagement-and-retention","s":"adp.com","d":"Delapan praktik onboarding untuk keterlibatan dan retensi karyawan baru."},{"t":"Onboarding new employees: checklist and tips (Gallup)","u":"https://www.gallup.com/workplace/353096/onboarding-new-employees-checklist-tips.aspx","s":"gallup.com","d":"Checklist dan standar keberhasilan untuk menilai program onboarding."}],"Fasilitasi":[{"t":"Facilitator training guide (CMOE)","u":"https://cmoe.com/blog/comprehensive-guide-for-facilitator-training/","s":"cmoe.com","d":"Apa itu fasilitator, ide besar dan teknik fasilitasi, serta cara merencanakan sesi."},{"t":"What is facilitation? (ATD)","u":"https://www.td.org/talent-development-glossary-terms/what-is-facilitation","s":"td.org","d":"Fasilitasi sebagai 'pemandu di samping' yang bertanya, memoderasi diskusi, dan menjaga fokus."}],"Public Speaking":[{"t":"Public speaking tips (Toastmasters)","u":"https://toastmasters.org/resources/public-speaking-tips","s":"toastmasters.org","d":"Menulis, berlatih, dan menyampaikan pidato, termasuk mengatasi demam panggung."},{"t":"10 tips to improve your public speaking skills (Coursera)","u":"https://www.coursera.org/articles/public-speaking","s":"coursera.org","d":"Sepuluh tips tampil percaya diri di depan kelompok, dimulai dari mengenal audiens."}],"Ice-breaking":[{"t":"Icebreaker activities (Atlassian Team Playbook)","u":"https://www.atlassian.com/team-playbook/plays/icebreaker-activities","s":"atlassian.com","d":"Aktivitas pencair suasana untuk membangun rasa aman dan partisipasi di awal sesi."},{"t":"Break the ice, build connections (MDRC)","u":"https://mdrc.org/node/17472","s":"mdrc.org","d":"Icebreaker untuk fasilitator dan pelatih membuka sesi dengan nada positif."}],"Penjadwalan":[{"t":"Scheduling internal training courses (Administrate)","u":"https://www.getadministrate.com/?p=10342","s":"getadministrate.com","d":"Menjadwalkan program training internal dan melacak sumber daya yang tersedia."},{"t":"Training administration process (Oxford)","u":"https://hrsystems.admin.ox.ac.uk/files/trainingadministrationprocessv20pdf","s":"hrsystems.admin.ox.ac.uk","d":"Alur administrasi training: setup kursus, penjadwalan, pemesanan, pra dan pasca kursus."}],"Registrasi":[{"t":"Top 5 tips for planning your next training (RegPacks)","u":"https://www.regpacks.com/blog/training-planning-tips/","s":"regpacks.com","d":"Menyederhanakan registrasi dan komunikasi saat merencanakan training."},{"t":"Create a registration/enrollment doc and schedule sessions","u":"https://answers.illinois.edu/160632","s":"answers.illinois.edu","d":"Contoh cara membuat halaman registrasi dan menjadwalkan sesi online, tatap muka, atau hybrid."}],"Administrasi":[{"t":"5 steps to optimize classroom training administration","u":"https://trainingmag.com/?p=15752","s":"trainingmag.com","d":"Administrasi training kelas: menstandarkan permintaan jadwal dan merapikan proses."},{"t":"Training administration process (Oxford)","u":"https://hrsystems.admin.ox.ac.uk/files/trainingadministrationprocessv20pdf","s":"hrsystems.admin.ox.ac.uk","d":"Alur lengkap administrasi dari persiapan kursus sampai tindak lanjut."}],"Analisis Data":[{"t":"Data science basics: HR analytics 101 (ADP)","u":"https://www.adp.com/spark/articles/2017/09/data-science-basics-hr-analytics-101","s":"adp.com","d":"Dasar sains data dan analitik HR untuk memahami kinerja organisasi."},{"t":"The HR analytics skills gap (SHRM)","u":"https://www.shrm.org/in/topics-tools/news/blogs/the-hr-analytics-skills-gap--is-your-hr-team-ready-for-a-data-dr","s":"shrm.org","d":"Enam skill data untuk people analytics: memilih apa yang diukur sampai menjelaskan temuan."}],"Evaluasi Training":[{"t":"The Kirkpatrick model: four levels of evaluation (Personio)","u":"https://www.personio.com/en-gb/hr-lexicon/kirkpatrick-model-4-levels-evaluation/","s":"personio.com","d":"Empat level evaluasi: reaksi, pembelajaran, perilaku, dan hasil."},{"t":"Kirkpatrick model guide (Docebo)","u":"https://www.docebo.com/?p=993","s":"docebo.com","d":"Cara memakai model Kirkpatrick untuk menilai dampak training beserta keterbatasannya."}],"Training Matrix":[{"t":"What is a training matrix? (Personio)","u":"https://www.personio.com/hr-lexicon/training-matrix/","s":"personio.com","d":"Training matrix sebagai tabel karyawan dan program training, mudah dibuat di spreadsheet."},{"t":"Training matrix template guide (AIHR)","u":"https://www.aihr.com/blog/training-matrix-template/","s":"aihr.com","d":"Merancang struktur, memelihara matrix, dan melihat tumpang tindih serta kesenjangan skill."}],"Project Lead":[{"t":"How to make better, faster project decisions (PMI)","u":"https://www.pmi.org/learning/library/better-faster-project-decisions-9651","s":"pmi.org","d":"Praktik pengambilan keputusan proyek dari pengalaman manajemen proyek lintas industri."},{"t":"Project decision making: a guide (Rebel's Guide to PM)","u":"https://rebelsguidetopm.com/project-decision-making/","s":"rebelsguidetopm.com","d":"Lima langkah proses keputusan proyek dan peran lead untuk keputusan harian."}],"Pengambilan Keputusan":[{"t":"Red pill, blue pill: decision making in projects (PMI)","u":"https://www.pmi.org/learning/library/decision-making-projects-5931","s":"pmi.org","d":"Titik keputusan kunci dalam proyek dan proses pengambilan keputusan di baliknya."},{"t":"Project decision making (Rebel's Guide to PM)","u":"https://rebelsguidetopm.com/project-decision-making/","s":"rebelsguidetopm.com","d":"Mengenali kebutuhan keputusan, mendokumentasikan proses, dan menjaga alur tetap bergerak."}],"Manajemen Acara":[{"t":"Event planning checklist (Cvent)","u":"https://www.cvent.com/en/blog/events/event-planning-checklist","s":"cvent.com","d":"Elemen penting checklist acara: tujuan, tanggal, anggaran, agenda, dan logistik."},{"t":"Event logistics management 101 (Zoho Backstage)","u":"https://www.zoho.com/backstage/event-logistics.html","s":"zoho.com","d":"Panduan logistik acara: proses, alat, dan praktik terbaik sepanjang timeline."}],"Co-Fasilitasi":[{"t":"A complete guide to co-facilitation (SessionLab)","u":"https://www.sessionlab.com/?p=14304","s":"sessionlab.com","d":"Gaya co-fasilitasi dan cara bermitra dengan co-fasilitator secara efektif."},{"t":"Co-facilitating training sessions (DiSC)","u":"https://www.discprofile.com/blog/facilitating-disc/co-facilitating","s":"discprofile.com","d":"Tanggung jawab bersama, peran producer, dan tips sebelum, selama sesi."}],"Time Keeping":[{"t":"Timekeeping in workshops (Pipdecks)","u":"https://pipdecks.com/pages/timekeeping","s":"pipdecks.com","d":"Tips menjaga waktu workshop, termasuk memberi ruang ekstra untuk keterlambatan."},{"t":"The timekeeper (MITRE Innovation Toolkit)","u":"https://itk.mitre.org/2019/11/12/the-timekeeper","s":"itk.mitre.org","d":"Peran timekeeper sebagai salah satu topi fasilitator dalam menjalankan rapat."}],"Dukungan Sesi":[{"t":"Co-facilitating training sessions: producer role (DiSC)","u":"https://www.discprofile.com/blog/facilitating-disc/co-facilitating","s":"discprofile.com","d":"Peran producer: mengatur alur sesi, timekeeping, polling, dan memantau chat atau tanya jawab."},{"t":"Tips for co-training (Wisconsin DCF)","u":"https://dcf.wisconsin.gov/files/w2pts/dcf-trainers/co-training-tips.pdf","s":"dcf.wisconsin.gov","d":"Merencanakan tugas di ruang training dan hadir mendukung rekan pelatih."}],"Observasi":[{"t":"Assessment checklists (FHWA)","u":"https://fhwaapps.fhwa.dot.gov/nhit/LearnersFirst/assessment-checklists.htm","s":"fhwaapps.fhwa.dot.gov","d":"Checklist asesmen untuk mencatat pengamatan terhadap skill dan perilaku peserta."},{"t":"Observational checklists (Workday)","u":"https://doc.workday.com/admin-guide/en-us/human-capital-management/learning/learning-content/observational-checklists/concept--observational-checklists.html","s":"doc.workday.com","d":"Penilai mengevaluasi kinerja peserta lewat checklist observasi dan menyimpan hasilnya."}],"Asesmen Peserta":[{"t":"Learner assessment job aid (CDC)","u":"https://reach.cdc.gov/sites/default/files/job-aids-resources/cnlt-lla-508.pdf","s":"reach.cdc.gov","d":"Metode asesmen formatif dan sumatif untuk mengukur kemajuan terhadap tujuan pembelajaran."},{"t":"Assessment checklists (FHWA)","u":"https://fhwaapps.fhwa.dot.gov/nhit/LearnersFirst/assessment-checklists.htm","s":"fhwaapps.fhwa.dot.gov","d":"Cara menyusun kriteria yang jelas dan dapat diamati untuk menilai pembelajaran."}],"Pelaporan":[{"t":"Report of the training (SSWM)","u":"https://sswm.info/train-trainers/post-training-activities/report-of-the-training","s":"sswm.info","d":"Struktur laporan training: tujuan, pelaksanaan, temuan utama, dan signifikansinya."},{"t":"Training report templates (Thinkific)","u":"https://thinkific.com/blog/training-report-templates","s":"thinkific.com","d":"Template dan strategi menulis laporan training yang mencerminkan dampak."}],"Logistik":[{"t":"Event logistics: key considerations (Eventbrite)","u":"https://www.eventbrite.co.uk/blog/event-logistics-ds00/","s":"eventbrite.co.uk","d":"Logistik sebelum, saat, dan sesudah acara beserta checklist unduhan."},{"t":"The ultimate event planning checklist (Guidebook)","u":"https://www.guidebook.com/post/event-planning-checklist","s":"guidebook.com","d":"Checklist dari perencanaan awal, pengaturan di lokasi, sampai debrief."}],"Teknis Ruangan":[{"t":"Virtual classroom technical requirements checklist (Airmeet)","u":"https://airmeet.com/hub/wp-content/uploads/2025/03/Virtual-classroom-technical-requirements-checklist.pdf","s":"airmeet.com","d":"Checklist kebutuhan teknis kelas virtual: koneksi internet dan cadangannya."},{"t":"Technical setup and rehearsal tips (RingCentral)","u":"https://ringcentral.com/guides/events/technical-setup-and-rehearsals.html","s":"ringcentral.com","d":"Pengaturan teknis dan gladi untuk menghindari gangguan audio dan video."}],"Operasional":[{"t":"Event venue management checklist (Zoho Backstage)","u":"https://www.zoho.com/backstage/event-venue-checklist.html","s":"zoho.com","d":"Checklist mengelola venue: pemilihan, pengaturan, dan aktivitas."},{"t":"Event planning checklist (SafetyCulture)","u":"https://safetyculture.com/checklists/event-planning/","s":"safetyculture.com","d":"Checklist sebagai peta jalan menjalankan acara dengan kontrol logistik dan anggaran."}]};
+function resourcesFor(skill){
+  return SKILL_RES[skill] || [{ t:'Cari materi: '+skill, u:'https://www.google.com/search?q='+encodeURIComponent(skill+' training guide'), s:'pencarian web', d:'Skill kustom: belum ada rujukan terkurasi, buka hasil pencarian web.', generic:true }];
+}
+function resourceFor(agentId, skill){
+  const list = resourcesFor(skill);
+  const n = TRAIN_LOG.filter(e=>e.agentId===agentId && e.skill===skill).length;
+  return list[n % list.length];
+}
+/* ============ RIWAYAT PELATIHAN & TUGAS (disimpan di browser) ============ */
+let TRAIN_LOG = [];
+try { TRAIN_LOG = JSON.parse(localStorage.getItem('boc-office-trainlog')||'[]') || []; } catch(e){ TRAIN_LOG = []; }
+function pushTrainLog(e){ TRAIN_LOG.unshift(e); if (TRAIN_LOG.length > 200) TRAIN_LOG.length = 200; try{ localStorage.setItem('boc-office-trainlog', JSON.stringify(TRAIN_LOG)); }catch(_){} }
+let TASK_HIST = [];
+try { TASK_HIST = JSON.parse(localStorage.getItem('boc-office-history')||'[]') || []; } catch(e){ TASK_HIST = []; }
+function persistTaskHistory(item){
+  if (item.remote) return;
+  TASK_HIST = TASK_HIST.filter(r=>r.id!==item.id);
+  TASK_HIST.push({ id:item.id, desc:item.desc, agentId:item.agentId, auto:!!item.auto, skillMatch:item.skillMatch||[], xpSkills:item.xpSkills||[], createdAt:item.createdAt, doneAt:item.doneAt, nl:(item.refs?item.refs.links.length:0), nf:(item.refs?item.refs.files.length:0) });
+  if (TASK_HIST.length > 100) TASK_HIST = TASK_HIST.slice(-100);
+  try{ localStorage.setItem('boc-office-history', JSON.stringify(TASK_HIST)); }catch(_){}
+}
+function rehydrateTaskHistory(){
+  let maxN = taskSeq;
+  TASK_HIST.forEach(r=>{
+    if (!AGENTS.find(x=>x.id===r.agentId) || TASK_QUEUE.find(x=>x.id===r.id)) return;
+    const item = { id:r.id, desc:r.desc, agentId:r.agentId, auto:r.auto, skillMatch:r.skillMatch||[], xpSkills:r.xpSkills||[], status:'done', createdAt:r.createdAt, doneAt:r.doneAt, docReviews:{}, refs:{links:[],files:[]}, restored:true, refCount:{l:r.nl||0,f:r.nf||0} };
+    item.docs = docsForTask(item);
+    TASK_QUEUE.unshift(item);
+    const n = parseInt(String(r.id).replace(/\D/g,''),10); if (n > maxN) maxN = n;
+  });
+  taskSeq = maxN;
+}
+function taskReportExtras(item){
+  const a = AGENTS.find(x=>x.id===item.agentId);
+  const skills = (item.xpSkills && item.xpSkills.length) ? item.xpSkills : (a ? agentScore(a, keywordsOf(item.desc)).skills : []);
+  const out = [];
+  if (skills.length){
+    const links = skills.slice(0,3).map(k=>{ const r = resourcesFor(k)[0]; return `<li><b>${escHtml(k)}</b>${a?` (Lv ${levelOf(a.id,k)})`:''}: <a href="${escHtml(r.u)}" target="_blank" rel="noopener noreferrer">${escHtml(r.t)}</a> <span style="opacity:.7">(${escHtml(r.s)})</span></li>`; }).join('');
+    out.push(`<b>Skill yang dipakai:</b> ${skills.map(escHtml).join(', ')}${item.status==='done'?' — masing-masing +8 XP.':'.'}<ul style="margin:6px 0 0 18px;padding:0;">${links}</ul>`);
+  } else {
+    out.push('<b>Skill yang dipakai:</b> tidak ada skill spesifik yang cocok; tugas ditangani sesuai job desk.');
+  }
+  const nl = item.refs ? item.refs.links.length : 0, nf = item.refs ? item.refs.files.length : 0;
+  const rl = item.refCount ? item.refCount.l : 0, rf = item.refCount ? item.refCount.f : 0;
+  if (nl+nf+rl+rf) out.push(`<b>Referensi tugas:</b> ${nl+rl} link, ${nf+rf} dokumen${item.restored?' (isi referensi tidak disimpan setelah reload)':''}.`);
+  out.push(`<b>Dokumen hasil kerja:</b> ${(item.docs||[]).map(d=>escHtml(d.name)).join(', ') || '-'}.`);
+  return out;
+}
+
+/* ============ VIEW RIWAYAT ============ */
+let histTab = 'tasks', histAgent = 'all', histDetail = null, histOpen = false;
+function fmtDT(ts){ try{ return new Date(ts).toLocaleString('id-ID',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}); }catch(e){ return fmtTime(ts); } }
+function openHistory(tab, agentId){
+  histTab = tab || histTab; histAgent = agentId || 'all'; histDetail = null; histOpen = true;
+  if (typeof closeProfile === 'function' && profileOpen) closeProfile();
+  renderHistory(); document.getElementById('histOv').style.display = 'flex';
+}
+function closeHistory(){ histOpen = false; document.getElementById('histOv').style.display = 'none'; }
+function refreshTrainUi(){ if (histOpen) renderHistory(); if (profileOpen) renderProfileDashboard(); }
+function setHistTab(t){ histTab = t; histDetail = null; renderHistory(); }
+function setHistAgent(v){ histAgent = v; histDetail = null; renderHistory(); }
+function openTrainDetail(id){ histDetail = id; renderHistory(); }
+function histAgentOptions(){ return `<select onchange="setHistAgent(this.value)"><option value="all">Semua agent</option>${AGENTS.map(a=>`<option value="${a.id}" ${a.id===histAgent?'selected':''}>${escHtml(a.name)}</option>`).join('')}</select>`; }
+function renderHistory(){
+  const el = document.getElementById('histBody');
+  const tabs = [['tasks','✅ Tugas Selesai'],['train','🎓 Pelatihan Skill'],['res','📚 Sumber Belajar']];
+  const active = trainingActiveCount();
+  let html = `<div class="histTabs">${tabs.map(([k,l])=>`<button class="histTab ${k===histTab?'on':''}" onclick="setHistTab('${k}')">${l}</button>`).join('')}
+    <span style="flex:1"></span><button class="hBtn" ${active?'disabled':''} onclick="trainAllAgents()" title="Semua agent berlatih semua skill-nya sekaligus">${active?'⏳ Pelatihan berjalan ('+active+')':'🎓 Latih Semua Agent'}</button></div>
+    <div class="histBar">Agent: ${histAgentOptions()}</div>`;
+  if (histTab === 'tasks') html += renderHistTasks();
+  else if (histTab === 'train') html += (histDetail ? renderTrainDetail() : renderHistTrain());
+  else html += renderHistRes();
+  el.innerHTML = html;
+}
+function renderHistTasks(){
+  let list = TASK_QUEUE.filter(t=>!t.remote && t.status==='done' && (histAgent==='all' || t.agentId===histAgent));
+  list.sort((x,y)=>(y.doneAt||0)-(x.doneAt||0));
+  const running = TASK_QUEUE.filter(t=>!t.remote && t.status!=='done' && (histAgent==='all' || t.agentId===histAgent)).length;
+  let h = `<div class="histBar"><b style="color:var(--text)">${list.length}</b> tugas selesai · ${running} sedang berjalan · riwayat disimpan di browser (maks. 100 terakhir)</div>`;
+  if (!list.length) return h + '<div class="hEmpty">Belum ada tugas selesai. Buat tugas lewat tombol ➕ Tugas, hasilnya muncul di sini lengkap dengan report.</div>';
+  return h + list.map(t=>{
+    const a = AGENTS.find(x=>x.id===t.agentId);
+    const sk = (t.xpSkills||[]);
+    const nref = (t.refs?t.refs.links.length+t.refs.files.length:0) + (t.refCount?t.refCount.l+t.refCount.f:0);
+    return `<div class="hRow"><div class="hDot" style="background:${a?a.color:'#888'}"></div><div class="hMain">
+      <div class="hTitle">${escHtml(t.desc)}</div>
+      <div class="hMeta">${a?escHtml(a.name):'-'} · diberikan ${fmtDT(t.createdAt)} · selesai ${fmtDT(t.doneAt)} · ${t.auto?'otomatis':'manual'}${nref?' · '+nref+' referensi':''}</div>
+      <div class="hChips">${sk.map(k=>`<span class="hChip plain">🎯 ${escHtml(k)}</span>`).join('')}${(t.docs||[]).map(d=>{ const m = DOC_TYPE_META[d.type]; return `<span class="hChip" onclick="openDocViewer('taskdoc','${d.id}')" title="Buka dokumen">${m.icon} ${escHtml(d.name)}</span>`; }).join('')}</div>
+    </div><button class="hBtn" onclick="openTaskReport('${t.id}')">📄 Lihat Report</button></div>`;
+  }).join('');
+}
+function renderHistTrain(){
+  const agents = AGENTS.filter(a=>histAgent==='all' || a.id===histAgent);
+  let h = `<div class="hSec">Level skill</div>` + agents.map(a=>{
+    const p = profileOf(a.id);
+    return `<div class="hRow"><div class="hDot" style="background:${a.color}"></div><div class="hMain"><div class="hTitle">${escHtml(a.name)}${TRAINING[a.id]?' <span style="color:#0e8a63">· sedang berlatih: '+escHtml(TRAINING[a.id].skill)+'</span>':''}</div>
+      <div class="hChips">${p.skills.map(k=>`<span class="hChip plain">${escHtml(k)} <span class="hLv">Lv${levelOf(a.id,k)}</span> <span style="opacity:.6">${xpOf(a.id,k)} XP</span></span>`).join('')}</div></div>
+      <button class="hBtn alt" ${TRAINING[a.id]||TRAIN_QUEUE[a.id]?'disabled':''} onclick="trainAllSkills('${a.id}')">Latih</button></div>`;
+  }).join('');
+  const log = TRAIN_LOG.filter(e=>histAgent==='all' || e.agentId===histAgent);
+  h += `<div class="hSec">Sesi pelatihan yang sudah dilakukan (${log.length})</div>`;
+  if (!log.length) return h + '<div class="hEmpty">Belum ada sesi pelatihan. Tekan "Latih Semua Agent" atau "Latih" pada salah satu agent.</div>';
+  return h + log.slice(0,60).map(e=>{
+    const a = AGENTS.find(x=>x.id===e.agentId);
+    return `<div class="hRow click" onclick="openTrainDetail('${e.id}')"><div class="hDot" style="background:${a?a.color:'#888'}"></div><div class="hMain">
+      <div class="hTitle">${a?escHtml(a.name):'-'} · ${escHtml(e.skill)} <span style="color:#0e8a63">+${e.gain} XP</span>${e.lv1>e.lv0?` <span class="hLv">⬆ Lv${e.lv1}</span>`:''}</div>
+      <div class="hMeta">${fmtDT(e.ts)} · belajar dari: ${escHtml(e.res.t)} (${escHtml(e.res.s)})</div></div><span style="font-size:10px;color:var(--muted)">detail ›</span></div>`;
+  }).join('');
+}
+function renderTrainDetail(){
+  const e = TRAIN_LOG.find(x=>x.id===histDetail);
+  if (!e){ histDetail = null; return renderHistTrain(); }
+  const a = AGENTS.find(x=>x.id===e.agentId);
+  const total = TRAIN_LOG.filter(x=>x.agentId===e.agentId && x.skill===e.skill).length;
+  return `<button class="hBtn alt" onclick="openTrainDetail(null)">← Kembali ke daftar</button>
+    <div class="hSec">Detail sesi pelatihan</div>
+    <div class="hGrid"><b>Agent</b><span>${a?escHtml(a.name)+' — '+escHtml(roomNameOf(a.room)):'-'}</span>
+      <b>Skill</b><span>${escHtml(e.skill)}</span><b>Waktu</b><span>${fmtDT(e.ts)}</span>
+      <b>XP</b><span>+${e.gain} (${e.xp0} → ${e.xp1})</span><b>Level</b><span>Lv ${e.lv0} → Lv ${e.lv1}${e.lv1>e.lv0?' ⬆ naik level':''}</span>
+      <b>Total sesi skill ini</b><span>${total}×</span></div>
+    <div class="hSec">Materi yang dipelajari</div>
+    <div class="hRes"><div style="font-weight:800;color:var(--text);font-size:12px;">${escHtml(e.res.t)}</div>
+      <div style="color:var(--muted);margin:2px 0 6px;">Sumber: ${escHtml(e.res.s)}</div>
+      <div style="margin-bottom:8px;">${escHtml(e.res.d)}</div>
+      <a href="${escHtml(e.res.u)}" target="_blank" rel="noopener noreferrer">${escHtml(e.res.u)}</a>
+      <div style="margin-top:8px;font-size:10px;color:var(--muted)">Ringkasan di atas ditulis saat kurasi; isi lengkap ada di halaman sumber.</div></div>
+    <div style="margin-top:10px"><button class="hBtn" ${TRAINING[e.agentId]?'disabled':''} onclick="trainSkill('${e.agentId}', ${JSON.stringify(e.skill).replace(/"/g,'&quot;')})">🎓 Latih lagi skill ini</button></div>`;
+}
+function renderHistRes(){
+  const skills = new Set();
+  AGENTS.filter(a=>histAgent==='all' || a.id===histAgent).forEach(a=>profileOf(a.id).skills.forEach(k=>skills.add(k)));
+  const seen = {}; TRAIN_LOG.forEach(e=>{ seen[e.res.u] = (seen[e.res.u]||0)+1; });
+  let h = `<div class="histBar">${skills.size} skill · rujukan dikurasi dari internet (pencarian web Des 2026); tautan dibuka di tab baru</div>`;
+  skills.forEach(k=>{
+    h += `<div class="hSec">${escHtml(k)}</div>` + resourcesFor(k).map(r=>`<div class="hRes" style="margin-top:4px;"><a href="${escHtml(r.u)}" target="_blank" rel="noopener noreferrer">${escHtml(r.t)}</a> <span style="color:var(--muted)">· ${escHtml(r.s)}${seen[r.u]?' · dipelajari '+seen[r.u]+'×':''}</span><div style="margin-top:3px;">${escHtml(r.d)}</div></div>`).join('');
+  });
+  return h;
+}
+document.getElementById('btnHistory').onclick = ()=>openHistory('tasks');
+document.getElementById('histClose').onclick = closeHistory;
+document.getElementById('histOv').addEventListener('click', e=>{ if (e.target.id==='histOv') closeHistory(); });
+rehydrateTaskHistory();
 
 let AUTO_LIFE = true;
 try { AUTO_LIFE = localStorage.getItem('boc-office-auto') !== 'off'; } catch(e){}

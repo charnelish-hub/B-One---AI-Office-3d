@@ -53,6 +53,7 @@ python3 server.py                               # di folder marketing-office, bu
 
 ## Riwayat versi
 
+- **1.4.2** — 🗂 Riwayat: tugas selesai + report per tugas (dokumen bisa dibuka), riwayat & detail pelatihan skill, daftar sumber belajar; 🎓 Latih Semua Agent; pelatihan memakai ±80 rujukan web terkurasi (judul/tautan/ringkasan, tidak diunduh live); riwayat tersimpan di browser (`boc-office-trainlog`, `boc-office-history`).
 - **1.4.1** — Skill agent dipakai pada pembagian tugas otomatis (skill 3 / job desk 2 / umum 1); Pelatihan Skill: level Lv1–5 + XP per skill, tombol Latih, XP dari tugas selesai; level tinggi diprioritaskan (kunci localStorage `boc-office-skillxp`).
 - **1.4** — Hub Server: kirim/terima tugas lintas divisi dengan Marketing Studio 3D (server + widget); pemilih versi memuat v1.4/v1.3/v1.2/v1.0.
 - **1.3** — Layar pemilih versi (v1.3 / v1.2 / v1.0, bisa diingat); tombol ⚡ Auto ON/OFF.
