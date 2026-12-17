@@ -53,6 +53,7 @@ python3 server.py                               # di folder marketing-office, bu
 
 ## Riwayat versi
 
+- **1.4.4** — 🛠 Agent bisa membuat skill baru lewat alur skill-creator (maksud → draf SKILL.md → uji coba → perbaiki berulang → optimasi deskripsi); hasil berupa kartu SKILL.md yang bisa disalin, tab Riwayat 🛠 Skill Buatan, key localStorage `boc-office-customskills`. Simulasi berbasis template, bukan LLM.
 - **1.4.3** — Agent makin pintar (meter 🧠 dari total XP: kerja lebih cepat hingga 35%, kualitas naik); 🕓 Auto-Latih 6x sehari (02/06/10/14/18/22, tiap agent melatih skill terlemah; slot terlewat dijalankan sebagai sesi susulan saat aplikasi dibuka; tombol ON/OFF).
 - **1.4.2** — 🗂 Riwayat: tugas selesai + report per tugas (dokumen bisa dibuka), riwayat & detail pelatihan skill, daftar sumber belajar; 🎓 Latih Semua Agent; pelatihan memakai ±80 rujukan web terkurasi (judul/tautan/ringkasan, tidak diunduh live); riwayat tersimpan di browser (`boc-office-trainlog`, `boc-office-history`).
 - **1.4.1** — Skill agent dipakai pada pembagian tugas otomatis (skill 3 / job desk 2 / umum 1); Pelatihan Skill: level Lv1–5 + XP per skill, tombol Latih, XP dari tugas selesai; level tinggi diprioritaskan (kunci localStorage `boc-office-skillxp`).

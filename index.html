@@ -193,6 +193,13 @@
   @keyframes skFill{from{width:0}to{width:100%}}
   
   .histCard{width:900px;max-width:94vw;}
+  .skMk label{display:block;font-size:11px;font-weight:700;color:var(--text);margin:10px 0 4px;}
+  .skMk input,.skMk textarea{width:100%;box-sizing:border-box;border:1px solid #cdbf9e;border-radius:8px;padding:8px;font:inherit;font-size:12px;background:#fffdf6;color:#2a2418;}
+  .skIdea{display:inline-block;font-size:10.5px;padding:4px 9px;margin:3px 4px 0 0;border-radius:99px;border:1px solid #1f56c9;color:#1f56c9;background:#fff;cursor:pointer;}
+  .skStage{display:flex;gap:8px;align-items:flex-start;font-size:11.5px;padding:6px 0;border-bottom:1px dashed #d9ccae;color:#2a2418;}
+  .skStage.todo{opacity:.4}.skStage b{min-width:18px}
+  .skMd{white-space:pre-wrap;font:11px/1.55 ui-monospace,Menlo,monospace;background:#fffdf6;border:1px solid #d9ccae;border-radius:8px;padding:12px;color:#2a2418;max-height:48vh;overflow:auto;}
+
   .histTabs{display:flex;gap:6px;margin:10px 0 8px;flex-wrap:wrap;align-items:center;}
   .histTab{padding:6px 12px;border-radius:8px;border:1px solid var(--border);background:var(--panel2);color:var(--text);font-size:11px;font-weight:600;cursor:pointer;}
   .histTab.on{background:#2f6bf0;border-color:#1f56c9;color:#fff;}
@@ -472,6 +479,7 @@
 
 <div class="modalOverlay" id="histOv" style="display:none;"><div class="modalCard histCard"><button class="modalClose" id="histClose">✕</button><div style="font-size:15px;font-weight:800;color:var(--text);">🗂 Riwayat &amp; Pelatihan</div><div id="histBody"></div></div></div>
 
+<div class="modalOverlay" id="skOv" style="display:none;"><div class="modalCard histCard" style="width:760px;"><button class="modalClose" id="skClose">✕</button><div id="skBody"></div></div></div>
 <div class="modalOverlay" id="activityLogOverlay" style="display:none;">
   <div class="modalCard" style="width:420px;max-width:94vw;">
     <button class="modalClose" id="activityLogClose" title="Tutup">✕</button>
@@ -1600,7 +1608,7 @@ function smartOf(a){            // 0..1 : seberapa pintar agent (dari total XP s
 function smartTier(v){ return v>=0.75?'Pakar':v>=0.45?'Ahli':v>=0.2?'Terampil':'Pemula'; }
 const TRAINING = {};   // agentId -> {skill, start, ms}
 function trainSkill(id, k, auto){
-  const a = AGENTS.find(x=>x.id===id); if (!a || TRAINING[id]) return false;
+  const a = AGENTS.find(x=>x.id===id); if (!a || TRAINING[id] || CREATING[id]) return false;
   if (levelOf(id,k) >= LV_XP.length) return false;
   const res = resourceFor(id,k);
   const ms = 6000, task = 'Pelatihan skill: ' + k + ' — ' + res.t;
@@ -1660,7 +1668,7 @@ function skillTrainBoxHtml(a){
   }).join('');
   return `<div class="pfBox"><h4>Pelatihan Skill</h4>${rows||'<div style="font-size:10.5px;color:var(--muted)">Belum ada skill</div>'}
     ${tr?`<div style="font-size:10.5px;margin-top:6px;color:var(--text)">📖 Mempelajari: <a href="${escHtml(tr.res.u)}" target="_blank" rel="noopener noreferrer" style="color:#2f6bf0;font-weight:700;">${escHtml(tr.res.t)}</a> <span style="color:var(--muted)">(${escHtml(tr.res.s)})</span></div>`:''}
-    <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"><button class="skBtn" ${tr||TRAIN_QUEUE[a.id]?'disabled':''} onclick="trainAllSkills('${a.id}')">🎓 Latih semua skill</button><button class="skBtn" style="background:#fff;color:#1f56c9;" onclick="openHistory('train','${a.id}')">🗂 Riwayat pelatihan</button></div>
+    <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"><button class="skBtn" ${tr||TRAIN_QUEUE[a.id]?'disabled':''} onclick="trainAllSkills('${a.id}')">🎓 Latih semua skill</button><button class="skBtn" style="background:#fff;color:#1f56c9;" onclick="openHistory('train','${a.id}')">🗂 Riwayat pelatihan</button><button class="skBtn" style="background:#7c3aed;border-color:#5b21b6;" ${CREATING[a.id]?'disabled':''} onclick="openSkillMaker('${a.id}')">🛠 ${CREATING[a.id]?'Membuat skill…':'Buat skill baru'}</button></div>${madeSkillsHtml(a.id)}
     <div style="font-size:9.5px;color:var(--muted);margin-top:6px">Level naik dari pelatihan (+XP) dan dari tugas yang sesuai skill. Level tinggi = lebih diprioritaskan saat tugas dibagi otomatis, kerja lebih cepat, dan kualitas naik (meter 🧠).</div></div>`;
 }
 function stemEq(x,y){ if (x===y) return true; const n=Math.min(x.length,y.length); return n>=5 && x.slice(0,5)===y.slice(0,5); }
@@ -3032,13 +3040,14 @@ function openTrainDetail(id){ histDetail = id; renderHistory(); }
 function histAgentOptions(){ return `<select onchange="setHistAgent(this.value)"><option value="all">Semua agent</option>${AGENTS.map(a=>`<option value="${a.id}" ${a.id===histAgent?'selected':''}>${escHtml(a.name)}</option>`).join('')}</select>`; }
 function renderHistory(){
   const el = document.getElementById('histBody');
-  const tabs = [['tasks','✅ Tugas Selesai'],['train','🎓 Pelatihan Skill'],['res','📚 Sumber Belajar']];
+  const tabs = [['tasks','✅ Tugas Selesai'],['train','🎓 Pelatihan Skill'],['made','🛠 Skill Buatan'],['res','📚 Sumber Belajar']];
   const active = trainingActiveCount();
   let html = `<div class="histTabs">${tabs.map(([k,l])=>`<button class="histTab ${k===histTab?'on':''}" onclick="setHistTab('${k}')">${l}</button>`).join('')}
     <span style="flex:1"></span><button class="hBtn" ${active?'disabled':''} onclick="trainAllAgents()" title="Semua agent berlatih semua skill-nya sekaligus">${active?'⏳ Pelatihan berjalan ('+active+')':'🎓 Latih Semua Agent'}</button></div>
     <div class="histBar">Agent: ${histAgentOptions()} <span>· 🕓 Auto-latih ${AUTO_TRAIN?'ON':'OFF'}: 02, 06, 10, 14, 18, 22 (6x sehari)${AUTO_TRAIN?' · berikutnya '+new Date(nextSlotTs(Date.now())).toTimeString().slice(0,5):''}</span></div>`;
   if (histTab === 'tasks') html += renderHistTasks();
   else if (histTab === 'train') html += (histDetail ? renderTrainDetail() : renderHistTrain());
+  else if (histTab === 'made') html += renderHistMade();
   else html += renderHistRes();
   el.innerHTML = html;
 }
@@ -3177,6 +3186,163 @@ document.getElementById('btnAutoTrain').onclick = ()=>{
 };
 setTimeout(()=>{ autoTrainTick(); syncAutoTrainBtn(); }, 1500);
 setInterval(autoTrainTick, 30000);
+
+/* ============ SKILL CREATOR: agent membuat skill baru (alur ala skill-creator) ============ */
+// Alur: tangkap maksud -> tulis draf SKILL.md -> uji coba -> evaluasi & perbaiki (berulang) -> optimasi deskripsi pemicu.
+// CATATAN: ini SIMULASI berbasis template (tanpa LLM nyata); hasilnya kartu SKILL.md yang bisa disalin/dipakai ulang.
+let CUSTOM_SKILLS = [];
+try { CUSTOM_SKILLS = JSON.parse(localStorage.getItem('boc-office-customskills')||'[]') || []; } catch(_){ CUSTOM_SKILLS = []; }
+function saveCustomSkills(){ try{ localStorage.setItem('boc-office-customskills', JSON.stringify(CUSTOM_SKILLS.slice(0,100))); }catch(_){} }
+const CREATING = {};   // agentId -> {name, stages, idx}
+const SKILL_IDEAS = {
+  lobby1:['Penanganan Komplain','Etika Telepon','Bahasa Tubuh Ramah'], manager:['Negosiasi Vendor','Evaluasi ROI Training','Manajemen Risiko'],
+  koor:['Prioritisasi Tugas','Eskalasi Masalah','Rapat Singkat Efektif'], lnd1:['Peta Kompetensi','Roadmap Pembelajaran','Business Case Training'],
+  lnd2:['Storyboard Materi','Asesmen Berbasis Skenario','Microlearning'], lnd3:['Visual Storytelling','Job Aid','Alur Onboarding 30-60-90'],
+  lnd4:['Manajemen Dinamika Kelas','Studi Kasus Interaktif','Debrief Sesi'], lnd5:['Manajemen Peserta Waitlist','Komunikasi Undangan','Rekap Kehadiran'],
+  lnd6:['Dashboard Training','Analisis Kesenjangan Skill','Perhitungan ROI Training'], tp1:['Manajemen Krisis Acara','Briefing Tim','Rundown Detail'],
+  tp2:['Breakout Room','Polling Interaktif','Serah Terima Fasilitator'], tp3:['Catatan Observasi Terstruktur','Umpan Balik Konstruktif','Rubrik Penilaian'],
+  tp4:['Checklist Perlengkapan','Manajemen Vendor Konsumsi','Cek Teknis Pra-Sesi']
+};
+const SKILL_IDEAS_GEN = ['Komunikasi Efektif','Manajemen Waktu','Problem Solving','Penulisan Bisnis','Prompt Engineering'];
+function skSlug(n){ return String(n).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'') || 'skill'; }
+function skIdeasFor(id){
+  const have = new Set(profileOf(id).skills.map(x=>x.toLowerCase()));
+  return (SKILL_IDEAS[id]||[]).concat(SKILL_IDEAS_GEN).filter(x=>!have.has(x.toLowerCase()));
+}
+function buildSkillMd(a, name, purpose, iters, tests){
+  const lc = name.toLowerCase(), job = profileOf(a.id).jobdesk || a.name;
+  const desc = `${purpose||('Membantu '+a.name+' mengerjakan '+lc+' secara terstruktur')}. Gunakan skill ini setiap kali tugas menyangkut ${lc} atau hal yang berkaitan, meskipun pengguna tidak menyebut "${lc}" secara eksplisit.`;
+  const last = iters[iters.length-1];
+  const md = `---
+name: ${skSlug(name)}
+description: ${desc}
+---
+
+# ${name}
+
+Pemilik skill: ${a.name} (${roomNameOf(a.room)}). Konteks peran: ${String(job).replace(/[.\s]+$/,'')}.
+
+## Kapan dipakai
+- Tugas yang meminta ${lc} (diminta langsung maupun tersirat).
+- Saat hasil kerja perlu mengikuti format yang konsisten dan bisa dipakai ulang.
+
+## Langkah kerja
+1. Pahami tujuan dan siapa yang akan memakai hasilnya; tanyakan hanya bila benar-benar ambigu.
+2. Kumpulkan bahan yang ada (referensi, data, dokumen) sebelum menulis apa pun.
+3. Susun hasil dengan format tetap: ringkasan, isi utama, tindak lanjut.
+4. Jelaskan alasan di balik tiap keputusan penting agar mudah ditinjau.
+5. Periksa ulang terhadap tujuan di langkah 1 sebelum diserahkan.
+
+## Format output
+Ringkasan 2–3 kalimat → isi utama → tindak lanjut/langkah berikutnya.
+
+## Hasil uji (skill-creator)
+${tests.map((t,i)=>`- Uji ${i+1}${t.neg?' (tidak boleh terpicu)':''}: "${t.q}"`).join('\n')}
+- Iterasi: ${iters.length}; lulus ${last.pass}/${last.total} asersi (${Math.round(last.pass/last.total*100)}%).
+${iters.map(i=>`  · iterasi ${i.n}: ${i.pass}/${i.total}${i.fix?' → perbaikan: '+i.fix:''}`).join('\n')}
+`;
+  return { md, desc };
+}
+function planSkillRun(a, name, purpose){
+  const lc = name.toLowerCase();
+  const tests = [ {q:`Tolong bantu ${lc} untuk kegiatan training minggu depan.`}, {q:`ok ini mendadak, butuh ${lc} buat peserta batch baru, tolong cepat`}, {q:`Jelaskan sejarah singkat perusahaan (bukan soal ${lc}).`, neg:true} ];
+  const fixes = ['Tambah contoh output di SKILL.md','Perjelas deskripsi pemicu agar tidak undertrigger','Jelaskan alasan tiap langkah, bukan hanya perintah'];
+  const total = 4; let pass = 2 + Math.floor(Math.random()*2); const iters = [];
+  for (let n=1; n<=3; n++){
+    const fin = pass>=total || n===3;
+    if (n===3) pass = total;
+    iters.push({ n, pass, total, fix: fin ? '' : fixes[n-1] });
+    if (fin) break;
+    pass = Math.min(total, pass + 1 + Math.floor(Math.random()*2));
+  }
+  const stages = [ {t:'Tangkap maksud: tujuan, pemicu, format output'}, {t:'Tulis draf SKILL.md (nama, deskripsi, langkah kerja)'} ];
+  iters.forEach(i=>{ stages.push({t:`Uji coba iterasi ${i.n}: ${tests.length} prompt → lulus ${i.pass}/${i.total} asersi`}); if (i.fix) stages.push({t:'Perbaiki: '+i.fix}); });
+  stages.push({t:'Optimasi deskripsi pemicu (lebih "pushy" agar tidak terlewat)'});
+  return { tests, iters, stages };
+}
+function createSkill(agentId, name, purpose){
+  const a = AGENTS.find(x=>x.id===agentId); name = (name||'').trim();
+  if (!a || !name || CREATING[agentId] || TRAINING[agentId]) return false;
+  if (profileOf(agentId).skills.some(x=>x.toLowerCase()===name.toLowerCase())){ alert('Agent ini sudah punya skill "'+name+'".'); return false; }
+  const plan = planSkillRun(a, name, purpose);
+  const st = CREATING[agentId] = { name, stages:plan.stages, idx:0 };
+  const prev = a.currentTask, task = 'Membuat skill: '+name+' (alur skill-creator)';
+  a._preTrainTask = prev; a.currentTask = task;
+  if (a.status==='idle' || a.status==='waiting') a.status = 'running';
+  logActivity(`🛠 ${a.name} mulai membuat skill baru "${name}" (alur skill-creator)`, a.id);
+  renderAgents(); refreshOpenPanels(a.id);
+  const tick = ()=>{
+    st.idx++;
+    if (st.idx < st.stages.length){ if (skOpen) renderSk(); refreshTrainUi(); setTimeout(tick, 1500); return; }
+    const { md, desc } = buildSkillMd(a, name, purpose, plan.iters, plan.tests);
+    const old = profileOf(agentId);
+    PROFILE_EDITS[agentId] = { jobs: old.jobs, skills: old.skills.concat([name]), gender: old.gender }; saveProfileEdits();
+    const last = plan.iters[plan.iters.length-1];
+    CUSTOM_SKILLS.unshift({ id:'cs'+Date.now().toString(36), agentId, name, purpose:purpose||'', desc, md, iters:plan.iters, tests:plan.tests, pass:last.pass, total:last.total, ts:Date.now() });
+    saveCustomSkills();
+    addSkillXp(a, name, 12);
+    delete CREATING[agentId];
+    if (a.currentTask === task) a.currentTask = prev !== undefined ? prev : a.tasks[0];
+    if (!a.onBreak) a.status = a.tasks.length ? 'running' : 'idle';
+    logActivity(`✅ ${a.name} menyelesaikan skill baru "${name}" (${plan.iters.length} iterasi, lulus ${last.pass}/${last.total})`, a.id);
+    renderAgents(); refreshOpenPanels(a.id); refreshTrainUi(); if (skOpen){ skMode='card'; skCard=CUSTOM_SKILLS[0].id; renderSk(); }
+  };
+  setTimeout(tick, 1500);
+  if (skOpen){ skMode='progress'; skAgent=agentId; renderSk(); }
+  return true;
+}
+let skOpen=false, skMode='make', skAgent=null, skCard=null;
+function openSkillMaker(agentId){ skAgent=agentId; skMode = CREATING[agentId] ? 'progress' : 'make'; skOpen=true; renderSk(); document.getElementById('skOv').style.display='flex'; }
+function openSkillCard(id){ skCard=id; skMode='card'; skOpen=true; renderSk(); document.getElementById('skOv').style.display='flex'; }
+function closeSk(){ skOpen=false; document.getElementById('skOv').style.display='none'; }
+function skSubmit(){
+  const n = document.getElementById('skName').value, pu = document.getElementById('skPurpose').value;
+  if (!n.trim()){ alert('Isi nama skill dulu, atau pilih salah satu usulan.'); return; }
+  createSkill(skAgent, n, pu.trim());
+}
+function skAutoPick(){ const ideas = skIdeasFor(skAgent); const n = ideas[Math.floor(Math.random()*ideas.length)]; if (n) createSkill(skAgent, n, ''); }
+function skCopy(id){ const c = CUSTOM_SKILLS.find(x=>x.id===id); if (!c) return; try{ navigator.clipboard.writeText(c.md); }catch(_){} const b=document.getElementById('skCopyBtn'); if (b) b.textContent='✅ Tersalin'; }
+function renderSk(){
+  const el = document.getElementById('skBody'); if (!el) return;
+  const a = AGENTS.find(x=>x.id===skAgent);
+  if (skMode==='make' && a){
+    const ideas = skIdeasFor(a.id);
+    el.innerHTML = `<div style="font-size:15px;font-weight:800;color:var(--text);">🛠 Buat skill baru — ${escHtml(a.name)}</div>
+      <div class="histBar">Mengikuti alur skill-creator: tangkap maksud → draf SKILL.md → uji coba → perbaiki berulang → optimasi deskripsi. <b>Simulasi berbasis template</b> (bukan LLM sungguhan).</div>
+      <div class="skMk"><label>Nama skill</label><input id="skName" maxlength="40" placeholder="mis. Penanganan Komplain">
+      <div>${ideas.slice(0,8).map(i=>`<span class="skIdea" onclick="document.getElementById('skName').value=this.textContent">${escHtml(i)}</span>`).join('')}</div>
+      <label>Untuk apa skill ini? (opsional, jadi dasar deskripsi pemicu)</label><textarea id="skPurpose" rows="3" placeholder="mis. Menangani keluhan peserta dengan empati dan solusi jelas"></textarea>
+      <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="hBtn" onclick="skSubmit()">🛠 Buat skill</button><button class="hBtn" style="background:#fff;color:#1f56c9" onclick="skAutoPick()">🎲 Biarkan agent usul sendiri</button></div></div>`;
+  } else if (skMode==='progress' && a){
+    const st = CREATING[a.id];
+    if (!st){ skMode='make'; return renderSk(); }
+    el.innerHTML = `<div style="font-size:15px;font-weight:800;color:var(--text);">🛠 ${escHtml(a.name)} membuat skill "${escHtml(st.name)}"</div><div class="histBar">Proses berjalan, jendela ini boleh ditutup.</div>`
+      + st.stages.map((x,i)=>`<div class="skStage ${i>st.idx?'todo':''}"><b>${i<st.idx?'✅':i===st.idx?'⏳':'·'}</b><span>${escHtml(x.t)}</span></div>`).join('');
+  } else if (skMode==='card'){
+    const c = CUSTOM_SKILLS.find(x=>x.id===skCard);
+    if (!c){ el.innerHTML='<div class="hEmpty">Skill tidak ditemukan.</div>'; return; }
+    const ag = AGENTS.find(x=>x.id===c.agentId);
+    el.innerHTML = `<div style="font-size:15px;font-weight:800;color:var(--text);">📜 SKILL.md — ${escHtml(c.name)}</div>
+      <div class="histBar">${ag?escHtml(ag.name):'-'} · dibuat ${fmtDT(c.ts)} · ${c.iters.length} iterasi · lulus ${c.pass}/${c.total}</div>
+      <div class="skMd">${escHtml(c.md)}</div>
+      <div style="margin-top:10px"><button class="hBtn" id="skCopyBtn" onclick="skCopy('${c.id}')">📋 Salin SKILL.md</button></div>`;
+  }
+}
+function madeSkillsHtml(agentId){
+  const list = CUSTOM_SKILLS.filter(c=>c.agentId===agentId); if (!list.length) return '';
+  return `<div style="margin-top:8px;font-size:10.5px;color:var(--text)"><b>Skill buatan:</b> ${list.map(c=>`<span class="skIdea" onclick="openSkillCard('${c.id}')" title="Lihat SKILL.md">📜 ${escHtml(c.name)}</span>`).join('')}</div>`;
+}
+function renderHistMade(){
+  const list = CUSTOM_SKILLS.filter(c=>histAgent==='all'||c.agentId===histAgent);
+  let h = `<div class="histBar"><b style="color:var(--text)">${list.length}</b> skill buatan agent · dibuat lewat alur skill-creator (simulasi) · tombol 🛠 ada di kartu Pelatihan Skill tiap agent</div>`;
+  if (!list.length) return h + '<div class="hEmpty">Belum ada skill buatan. Buka Profil agent → 🛠 Buat skill baru.</div>';
+  return h + list.map(c=>{ const ag = AGENTS.find(x=>x.id===c.agentId);
+    return `<div class="hRow"><div class="hDot" style="background:${ag?ag.color:'#888'}"></div><div class="hMain"><div class="hTitle">${escHtml(c.name)}</div>
+      <div class="hMeta">${ag?escHtml(ag.name):'-'} · ${fmtDT(c.ts)} · ${c.iters.length} iterasi · lulus ${c.pass}/${c.total}</div><div class="hMeta">${escHtml(c.desc)}</div></div>
+      <button class="hBtn" onclick="openSkillCard('${c.id}')">📜 Lihat SKILL.md</button></div>`; }).join('');
+}
+document.getElementById('skClose').onclick = closeSk;
+document.getElementById('skOv').addEventListener('click', e=>{ if (e.target.id==='skOv') closeSk(); });
 
 let AUTO_LIFE = true;
 try { AUTO_LIFE = localStorage.getItem('boc-office-auto') !== 'off'; } catch(e){}
