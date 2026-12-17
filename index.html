@@ -190,6 +190,14 @@
   .pfRole{font-size:9.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   .pfDesk{font-size:10px;color:var(--muted);line-height:1.4;margin-bottom:8px;min-height:28px;}
   .pfTags{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:9px;}
+  @keyframes skFill{from{width:0}to{width:100%}}
+  .skRow{display:grid;grid-template-columns:1fr 44px 70px 54px;gap:6px;align-items:center;margin:5px 0;font-size:10.5px;}
+  .skName{color:var(--text);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .skLv{color:#0e8a63;font-weight:700;font-size:10px;}
+  .skBar{height:6px;border-radius:4px;background:#1b2233;overflow:hidden;}
+  .skBar i{display:block;height:100%;background:linear-gradient(90deg,#34d399,#5b8cff);width:0;}
+  .skBtn{font-size:10px;font-weight:600;padding:3px 8px;border-radius:6px;border:1px solid #1f56c9;background:#2f6bf0;color:#fff;cursor:pointer;}
+  .skBtn:disabled{background:#9aa6bd;border-color:#9aa6bd;opacity:.8;cursor:default;}
   .pfTag{font-size:8.5px;font-weight:600;padding:2px 7px;border-radius:5px;background:#1b2233;color:#9fb0d0;border:1px solid var(--border);}
   .pfMeters{display:flex;flex-direction:column;gap:5px;}
   .pfMeter{display:flex;align-items:center;gap:7px;font-size:9px;color:var(--muted);}
@@ -1534,6 +1542,72 @@ const STOPWORDS = new Set(['dan','di','ke','dari','yang','untuk','pada','dengan'
 function keywordsOf(text){
   return (text||'').toLowerCase().replace(/[^a-z0-9\s]/g,' ').split(/\s+/).filter(w=>w.length>=4 && !STOPWORDS.has(w));
 }
+/* ============ PELATIHAN SKILL (level & XP per agent per skill) ============ */
+const LV_XP = [0,40,100,190,320];            // XP minimum untuk Lv1..Lv5
+let SKILL_XP = {};
+try { SKILL_XP = JSON.parse(localStorage.getItem('boc-office-skillxp')||'{}') || {}; } catch(e){ SKILL_XP = {}; }
+function saveSkillXp(){ try{ localStorage.setItem('boc-office-skillxp', JSON.stringify(SKILL_XP)); }catch(e){} }
+function xpOf(id,k){ return ((SKILL_XP[id]||{})[k])||0; }
+function levelFromXp(x){ let l=1; LV_XP.forEach((m,i)=>{ if (x>=m) l=i+1; }); return l; }
+function levelOf(id,k){ return levelFromXp(xpOf(id,k)); }
+function lvProgress(id,k){
+  const x = xpOf(id,k), l = levelFromXp(x);
+  if (l >= LV_XP.length) return 100;
+  return Math.round((x-LV_XP[l-1])/(LV_XP[l]-LV_XP[l-1])*100);
+}
+function addSkillXp(a, k, amt){
+  const before = levelOf(a.id,k);
+  SKILL_XP[a.id] = SKILL_XP[a.id] || {};
+  SKILL_XP[a.id][k] = xpOf(a.id,k) + amt;
+  saveSkillXp();
+  const after = levelOf(a.id,k);
+  if (after > before) logActivity(`🎓 ${a.name} naik ke Lv ${after} pada skill ${k}`, a.id);
+  return after > before;
+}
+const TRAINING = {};   // agentId -> {skill, start, ms}
+function trainSkill(id, k){
+  const a = AGENTS.find(x=>x.id===id); if (!a || TRAINING[id]) return;
+  if (levelOf(id,k) >= LV_XP.length){ return; }
+  const ms = 6000;
+  TRAINING[id] = { skill:k, start:Date.now(), ms };
+  a._preTrainTask = a.currentTask; a.currentTask = 'Pelatihan skill: ' + k;
+  if (a.status === 'idle' || a.status === 'waiting') a.status = 'running';
+  logActivity(`📚 ${a.name} mulai pelatihan skill ${k} (Lv ${levelOf(id,k)})`, a.id);
+  renderAgents(); refreshOpenPanels(a.id); if (profileOpen) renderProfileDashboard();
+  setTimeout(()=>{
+    const gain = 18 + Math.floor(Math.random()*13);
+    delete TRAINING[id];
+    if (a.currentTask === 'Pelatihan skill: ' + k) a.currentTask = a._preTrainTask !== undefined ? a._preTrainTask : a.tasks[0];
+    if (!a.onBreak) a.status = a.tasks.length ? 'running' : 'idle';
+    addSkillXp(a, k, gain);
+    logActivity(`✅ ${a.name} selesai berlatih ${k} (+${gain} XP → Lv ${levelOf(id,k)})`, a.id);
+    renderAgents(); refreshOpenPanels(a.id); if (profileOpen) renderProfileDashboard();
+  }, ms);
+}
+function trainAllSkills(id){
+  const p = profileOf(id), a = AGENTS.find(x=>x.id===id); if (!a || TRAINING[id]) return;
+  const todo = p.skills.filter(k=>levelOf(id,k) < LV_XP.length).sort((x,y)=>xpOf(id,x)-xpOf(id,y));
+  if (!todo.length) return;
+  let i = 0;
+  const next = ()=>{ if (i >= todo.length) return; trainSkill(id, todo[i++]); if (i < todo.length) setTimeout(function w(){ TRAINING[id] ? setTimeout(w,500) : next(); }, 6600); };
+  next();
+}
+function skillTagsHtml(a){
+  return profileOf(a.id).skills.map(k=>`<span class="pfTag">${escHtml(k)} <b style="color:#7cf0c0">Lv${levelOf(a.id,k)}</b></span>`).join('');
+}
+function skillTrainBoxHtml(a){
+  const p = profileOf(a.id), tr = TRAINING[a.id];
+  const rows = p.skills.map(k=>{
+    const l = levelOf(a.id,k), max = l >= LV_XP.length, busy = !!tr;
+    const act = tr && tr.skill===k;
+    return `<div class="skRow"><div class="skName">${escHtml(k)}</div><div class="skLv">Lv ${l}${max?' ★':''}</div>
+      <div class="skBar"><i style="width:${act?100:lvProgress(a.id,k)}%;${act?`animation:skFill ${Math.max(200,tr.ms-(Date.now()-tr.start))}ms linear;`:''}"></i></div>
+      <button class="skBtn" ${max||busy?'disabled':''} onclick="trainSkill('${a.id}', ${JSON.stringify(k).replace(/"/g,'&quot;')})">${act?'Berlatih…':max?'Maks':'Latih'}</button></div>`;
+  }).join('');
+  return `<div class="pfBox"><h4>Pelatihan Skill</h4>${rows||'<div style="font-size:10.5px;color:var(--muted)">Belum ada skill</div>'}
+    <div style="margin-top:8px"><button class="skBtn" ${tr?'disabled':''} onclick="trainAllSkills('${a.id}')">🎓 Latih semua skill</button></div>
+    <div style="font-size:9.5px;color:var(--muted);margin-top:6px">Level naik dari pelatihan (+XP) dan dari tugas yang sesuai skill. Level tinggi = lebih diprioritaskan saat tugas dibagi otomatis.</div></div>`;
+}
 function stemEq(x,y){ if (x===y) return true; const n=Math.min(x.length,y.length); return n>=5 && x.slice(0,5)===y.slice(0,5); }
 function hasWord(list,w){ return list.some(c=>stemEq(c,w)); }
 // bobot: keahlian (skill) 3, job desk 2, nama/ruangan/tugas berjalan 1
@@ -1545,7 +1619,7 @@ function agentScore(a, words){
   let score = 0; const hit = new Set();
   words.forEach(w=>{
     let best = 0;
-    sk.forEach(o=>{ if (hasWord(o.w,w)){ best = Math.max(best,3); hit.add(o.k); } });
+    sk.forEach(o=>{ if (hasWord(o.w,w)){ best = Math.max(best,3+0.25*(levelOf(a.id,o.k)-1)); hit.add(o.k); } });
     if (hasWord(jd,w)) best = Math.max(best,2);
     if (hasWord(gen,w)) best = Math.max(best,1);
     score += best;
@@ -1588,6 +1662,7 @@ function dispatchTask(desc, chosenId, refs){
       a.currentTask = a.tasks[0];
       if (!a.onBreak) a.status = a.tasks.length ? 'running' : 'idle';
     }
+    { const sm = agentScore(a, keywordsOf(desc)).skills; sm.forEach(k=>addSkillXp(a,k,8)); item.xpSkills = sm; }
     renderAgents();
     refreshOpenPanels(a.id);
     logActivity(`✅ ${a.name} menyelesaikan tugas: "${desc}"`, a.id);
@@ -2244,7 +2319,7 @@ function renderProfileDashboard(){
         <div style="min-width:0;"><div class="pfName">${escHtml(a.name)}</div><div class="pfRole">${escHtml(roomNameOf(a.room))}</div></div>
       </div>
       <div class="pfDesk">${escHtml(p.jobdesk)}</div>
-      <div class="pfTags">${p.skills.map(k=>`<span class="pfTag">${escHtml(k)}</span>`).join('')}</div>
+      <div class="pfTags">${skillTagsHtml(a)}</div>
       <div class="pfMeters">
         ${meterRow('Kualitas', s.quality, 'var(--good)')}
         ${meterRow('Tepat waktu', s.ontime, '#5b8cff')}
@@ -2272,7 +2347,7 @@ function renderProfileDetail(el){
       <div style="min-width:0;">
         <div style="font-size:16px;font-weight:700;color:var(--text);">${escHtml(a.name)}<span class="pfGender">${p.gender==='P'?'♀ Perempuan':'♂ Laki-laki'}</span></div>
         <div style="font-size:11px;color:var(--muted);margin-top:2px;">${escHtml(roomNameOf(a.room))} · ${STATUS_LABEL[a.status]||a.status}</div>
-        <div class="pfTags" style="margin:7px 0 0;">${p.skills.map(k=>`<span class="pfTag">${escHtml(k)}</span>`).join('')}</div>
+        <div class="pfTags" style="margin:7px 0 0;">${skillTagsHtml(a)}</div>
       </div>
     </div>
     <div class="pfStats">
@@ -2285,6 +2360,7 @@ function renderProfileDetail(el){
     <div class="pfDetailCols">
       <div>
         ${profileEditing && profileDraft && profileDraft.id===a.id ? profileEditFormHtml() : `<div class="pfBox"><h4>Job Desk</h4>${jobsHtml(p.jobs)}</div>`}
+        ${skillTrainBoxHtml(a)}
         <div class="pfBox"><h4>Performa</h4><div class="pfMeters">
           ${meterRow('Kualitas', s.quality, 'var(--good)')}
           ${meterRow('Tepat waktu', s.ontime, '#5b8cff')}
