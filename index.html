@@ -349,6 +349,7 @@
         <button id="btnProfile" class="wide" title="Dashboard profil semua AI agent">👤 Profil</button>
         <button id="btnHistory" class="wide" title="Riwayat tugas selesai, pelatihan skill, dan sumber belajar">🗂 Riwayat</button>
         <button id="btnHub" class="wide" title="Hubungkan ke Hub Server (Marketing Studio)">🔗 Hub: OFF</button>
+        <button id="btnAutoTrain" class="wide" title="Pelatihan skill otomatis 6 kali sehari">🕓 Auto-Latih: ON</button>
         <button id="btnAuto" class="wide" title="Aktifkan/matikan pergerakan otomatis agent (istirahat & aktivitas)">⚡ Auto: ON</button>
         <button id="btnVersion" class="wide" title="Pilih versi aplikasi">🔖 Versi</button>
         <button id="btnEdit" class="wide" title="Pindahkan & putar furnitur dan pintu">🛠 Edit Layout</button>
@@ -1591,8 +1592,14 @@ function addSkillXp(a, k, amt){
   if (after > before) logActivity(`🎓 ${a.name} naik ke Lv ${after} pada skill ${k}`, a.id);
   return after > before;
 }
+function smartOf(a){            // 0..1 : seberapa pintar agent (dari total XP semua skill)
+  const sk = profileOf(a.id).skills; if (!sk.length) return 0;
+  const tot = sk.reduce((n,k)=>n+Math.min(xpOf(a.id,k), LV_XP[LV_XP.length-1]),0);
+  return Math.min(1, tot / (sk.length*LV_XP[LV_XP.length-1]));
+}
+function smartTier(v){ return v>=0.75?'Pakar':v>=0.45?'Ahli':v>=0.2?'Terampil':'Pemula'; }
 const TRAINING = {};   // agentId -> {skill, start, ms}
-function trainSkill(id, k){
+function trainSkill(id, k, auto){
   const a = AGENTS.find(x=>x.id===id); if (!a || TRAINING[id]) return false;
   if (levelOf(id,k) >= LV_XP.length) return false;
   const res = resourceFor(id,k);
@@ -1600,7 +1607,7 @@ function trainSkill(id, k){
   TRAINING[id] = { skill:k, start:Date.now(), ms, res, task };
   a._preTrainTask = a.currentTask; a.currentTask = task;
   if (a.status === 'idle' || a.status === 'waiting') a.status = 'running';
-  logActivity(`📚 ${a.name} mulai belajar ${k} dari "${res.t}" (${res.s})`, a.id);
+  logActivity(`${auto?'🕓 (otomatis) ':''}📚 ${a.name} mulai belajar ${k} dari "${res.t}" (${res.s})`, a.id);
   renderAgents(); refreshOpenPanels(a.id); refreshTrainUi();
   setTimeout(()=>{
     const gain = 18 + Math.floor(Math.random()*13);
@@ -1609,7 +1616,7 @@ function trainSkill(id, k){
     if (a.currentTask === task) a.currentTask = a._preTrainTask !== undefined ? a._preTrainTask : a.tasks[0];
     if (!a.onBreak) a.status = a.tasks.length ? 'running' : 'idle';
     addSkillXp(a, k, gain);
-    pushTrainLog({ id:'trn'+Date.now().toString(36)+Math.floor(Math.random()*1e3), ts:Date.now(), agentId:id, skill:k, gain, xp0, xp1:xpOf(id,k), lv0, lv1:levelOf(id,k), res });
+    pushTrainLog({ id:'trn'+Date.now().toString(36)+Math.floor(Math.random()*1e3), ts:Date.now(), agentId:id, skill:k, gain, xp0, xp1:xpOf(id,k), lv0, lv1:levelOf(id,k), res, auto:!!auto });
     logActivity(`✅ ${a.name} selesai berlatih ${k} (+${gain} XP → Lv ${levelOf(id,k)})`, a.id);
     renderAgents(); refreshOpenPanels(a.id); refreshTrainUi();
   }, ms);
@@ -1654,7 +1661,7 @@ function skillTrainBoxHtml(a){
   return `<div class="pfBox"><h4>Pelatihan Skill</h4>${rows||'<div style="font-size:10.5px;color:var(--muted)">Belum ada skill</div>'}
     ${tr?`<div style="font-size:10.5px;margin-top:6px;color:var(--text)">📖 Mempelajari: <a href="${escHtml(tr.res.u)}" target="_blank" rel="noopener noreferrer" style="color:#2f6bf0;font-weight:700;">${escHtml(tr.res.t)}</a> <span style="color:var(--muted)">(${escHtml(tr.res.s)})</span></div>`:''}
     <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"><button class="skBtn" ${tr||TRAIN_QUEUE[a.id]?'disabled':''} onclick="trainAllSkills('${a.id}')">🎓 Latih semua skill</button><button class="skBtn" style="background:#fff;color:#1f56c9;" onclick="openHistory('train','${a.id}')">🗂 Riwayat pelatihan</button></div>
-    <div style="font-size:9.5px;color:var(--muted);margin-top:6px">Level naik dari pelatihan (+XP) dan dari tugas yang sesuai skill. Level tinggi = lebih diprioritaskan saat tugas dibagi otomatis.</div></div>`;
+    <div style="font-size:9.5px;color:var(--muted);margin-top:6px">Level naik dari pelatihan (+XP) dan dari tugas yang sesuai skill. Level tinggi = lebih diprioritaskan saat tugas dibagi otomatis, kerja lebih cepat, dan kualitas naik (meter 🧠).</div></div>`;
 }
 function stemEq(x,y){ if (x===y) return true; const n=Math.min(x.length,y.length); return n>=5 && x.slice(0,5)===y.slice(0,5); }
 function hasWord(list,w){ return list.some(c=>stemEq(c,w)); }
@@ -1700,7 +1707,7 @@ function dispatchTask(desc, chosenId, refs){
   TASK_QUEUE.unshift(item);
   const nRef = item.refs.links.length + item.refs.files.length;
   logActivity(`📥 Tugas baru untuk ${a.name}: "${desc}" ${auto?'(otomatis sesuai job desk'+(item.skillMatch.length?' · skill: '+item.skillMatch.join(', '):'')+')':'(ditugaskan manual)'}${nRef?` · ${nRef} referensi`:''}`, a.id);
-  const lifeMs = 14000 + Math.random()*16000; // simulasi waktu pengerjaan sampai selesai
+  const lifeMs = (14000 + Math.random()*16000) * (1 - 0.35*smartOf(a)); // simulasi waktu pengerjaan sampai selesai
   setTimeout(()=>{
     item.status = 'done';
     item.doneAt = Date.now();
@@ -2333,7 +2340,8 @@ function profileStatsFor(a){
   return {
     done: 2 + (n % 5) + doneNow,
     active: a.tasks.length,
-    quality: clamp(80 + (n % 16) + approved*2 - revision*4, 50, 99),
+    quality: clamp(80 + (n % 16) + approved*2 - revision*4 + Math.round(smartOf(a)*12), 50, 99),
+    smart: smartOf(a),
     ontime: 85 + ((n>>3) % 15),
     workload, approved, revision,
     assigned: myTasks.length
@@ -2370,6 +2378,7 @@ function renderProfileDashboard(){
       <div class="pfDesk">${escHtml(p.jobdesk)}</div>
       <div class="pfTags">${skillTagsHtml(a)}</div>
       <div class="pfMeters">
+        ${meterRow('🧠 '+smartTier(s.smart), Math.round(s.smart*100), '#f59e0b')}
         ${meterRow('Kualitas', s.quality, 'var(--good)')}
         ${meterRow('Tepat waktu', s.ontime, '#5b8cff')}
         ${meterRow('Beban kerja', s.workload, s.workload>75?'var(--warn)':'#b06bf0')}
@@ -2412,6 +2421,7 @@ function renderProfileDetail(el){
         ${profileEditing && profileDraft && profileDraft.id===a.id ? profileEditFormHtml() : `<div class="pfBox"><h4>Job Desk</h4>${jobsHtml(p.jobs)}</div>`}
         ${skillTrainBoxHtml(a)}
         <div class="pfBox"><h4>Performa</h4><div class="pfMeters">
+          ${meterRow('🧠 '+smartTier(s.smart), Math.round(s.smart*100), '#f59e0b')}
           ${meterRow('Kualitas', s.quality, 'var(--good)')}
           ${meterRow('Tepat waktu', s.ontime, '#5b8cff')}
           ${meterRow('Beban kerja', s.workload, s.workload>75?'var(--warn)':'#b06bf0')}
@@ -3026,7 +3036,7 @@ function renderHistory(){
   const active = trainingActiveCount();
   let html = `<div class="histTabs">${tabs.map(([k,l])=>`<button class="histTab ${k===histTab?'on':''}" onclick="setHistTab('${k}')">${l}</button>`).join('')}
     <span style="flex:1"></span><button class="hBtn" ${active?'disabled':''} onclick="trainAllAgents()" title="Semua agent berlatih semua skill-nya sekaligus">${active?'⏳ Pelatihan berjalan ('+active+')':'🎓 Latih Semua Agent'}</button></div>
-    <div class="histBar">Agent: ${histAgentOptions()}</div>`;
+    <div class="histBar">Agent: ${histAgentOptions()} <span>· 🕓 Auto-latih ${AUTO_TRAIN?'ON':'OFF'}: 02, 06, 10, 14, 18, 22 (6x sehari)${AUTO_TRAIN?' · berikutnya '+new Date(nextSlotTs(Date.now())).toTimeString().slice(0,5):''}</span></div>`;
   if (histTab === 'tasks') html += renderHistTasks();
   else if (histTab === 'train') html += (histDetail ? renderTrainDetail() : renderHistTrain());
   else html += renderHistRes();
@@ -3063,7 +3073,7 @@ function renderHistTrain(){
   return h + log.slice(0,60).map(e=>{
     const a = AGENTS.find(x=>x.id===e.agentId);
     return `<div class="hRow click" onclick="openTrainDetail('${e.id}')"><div class="hDot" style="background:${a?a.color:'#888'}"></div><div class="hMain">
-      <div class="hTitle">${a?escHtml(a.name):'-'} · ${escHtml(e.skill)} <span style="color:#0e8a63">+${e.gain} XP</span>${e.lv1>e.lv0?` <span class="hLv">⬆ Lv${e.lv1}</span>`:''}</div>
+      <div class="hTitle">${a?escHtml(a.name):'-'} · ${escHtml(e.skill)} <span style="color:#0e8a63">+${e.gain} XP</span>${e.lv1>e.lv0?` <span class="hLv">⬆ Lv${e.lv1}</span>`:''}${e.auto?' <span class="hChip plain">🕓 otomatis'+(e.offline?' (susulan)':'')+'</span>':''}</div>
       <div class="hMeta">${fmtDT(e.ts)} · belajar dari: ${escHtml(e.res.t)} (${escHtml(e.res.s)})</div></div><span style="font-size:10px;color:var(--muted)">detail ›</span></div>`;
   }).join('');
 }
@@ -3077,6 +3087,7 @@ function renderTrainDetail(){
     <div class="hGrid"><b>Agent</b><span>${a?escHtml(a.name)+' — '+escHtml(roomNameOf(a.room)):'-'}</span>
       <b>Skill</b><span>${escHtml(e.skill)}</span><b>Waktu</b><span>${fmtDT(e.ts)}</span>
       <b>XP</b><span>+${e.gain} (${e.xp0} → ${e.xp1})</span><b>Level</b><span>Lv ${e.lv0} → Lv ${e.lv1}${e.lv1>e.lv0?' ⬆ naik level':''}</span>
+      <b>Jenis sesi</b><span>${e.auto?'Otomatis terjadwal'+(e.offline?' (susulan, saat aplikasi tertutup)':''):'Manual'}</span>
       <b>Total sesi skill ini</b><span>${total}×</span></div>
     <div class="hSec">Materi yang dipelajari</div>
     <div class="hRes"><div style="font-weight:800;color:var(--text);font-size:12px;">${escHtml(e.res.t)}</div>
@@ -3100,6 +3111,72 @@ document.getElementById('btnHistory').onclick = ()=>openHistory('tasks');
 document.getElementById('histClose').onclick = closeHistory;
 document.getElementById('histOv').addEventListener('click', e=>{ if (e.target.id==='histOv') closeHistory(); });
 rehydrateTaskHistory();
+
+/* ============ PELATIHAN OTOMATIS 6x SEHARI ============ */
+// Slot tiap 4 jam (jam lokal): 02, 06, 10, 14, 18, 22. Saat aplikasi terbuka, tiap slot semua agent
+// melatih skill terlemahnya (animasi). Slot yang terlewat saat aplikasi tertutup dijalankan sebagai
+// sesi susulan (maks. 6 slot = 1 hari) begitu aplikasi dibuka lagi. Browser tidak bisa menjalankan
+// jadwal ketika halaman tertutup, karena itu dipakai pola susulan.
+const TRAIN_SLOTS = [2,6,10,14,18,22];
+let AUTO_TRAIN = true, AT_LAST = 0;
+try { AUTO_TRAIN = localStorage.getItem('boc-office-autotrain') !== 'off'; AT_LAST = parseInt(localStorage.getItem('boc-office-autotrain-last')||'0',10)||0; } catch(e){}
+function slotTimesBetween(fromTs, toTs){
+  const out = []; const d = new Date(fromTs); d.setHours(0,0,0,0);
+  for (let day=0; day<4; day++){
+    TRAIN_SLOTS.forEach(h=>{ const t = new Date(d.getFullYear(), d.getMonth(), d.getDate()+day, h, 0, 0, 0).getTime(); if (t > fromTs && t <= toTs) out.push(t); });
+  }
+  return out.sort((x,y)=>x-y);
+}
+function nextSlotTs(now){ const l = slotTimesBetween(now, now + 48*3600*1000); return l.length ? l[0] : now; }
+function weakestSkill(a){
+  const sk = profileOf(a.id).skills.filter(k=>levelOf(a.id,k) < LV_XP.length);
+  if (!sk.length) return null; sk.sort((x,y)=>xpOf(a.id,x)-xpOf(a.id,y)); return sk[0];
+}
+function trainOffline(a, k, ts){
+  const res = resourceFor(a.id,k), gain = 18 + Math.floor(Math.random()*13), xp0 = xpOf(a.id,k), lv0 = levelOf(a.id,k);
+  addSkillXp(a, k, gain);
+  pushTrainLog({ id:'trn'+ts.toString(36)+a.id+Math.floor(Math.random()*1e3), ts, agentId:a.id, skill:k, gain, xp0, xp1:xpOf(a.id,k), lv0, lv1:levelOf(a.id,k), res, auto:true, offline:true });
+}
+function runAutoRound(slotTs, live){
+  let n = 0;
+  AGENTS.forEach(a=>{
+    if (TRAINING[a.id]) return;
+    const k = weakestSkill(a); if (!k) return;
+    if (live) trainSkill(a.id, k, true); else trainOffline(a, k, slotTs);
+    n++;
+  });
+  return n;
+}
+function autoTrainTick(){
+  const now = Date.now();
+  if (!AT_LAST){ AT_LAST = now; saveAtLast(); return; }
+  const due = slotTimesBetween(AT_LAST, now);
+  AT_LAST = now; saveAtLast();
+  if (!due.length || !AUTO_TRAIN) { syncAutoTrainBtn(); return; }
+  const slots = due.slice(-6);
+  const lastSlot = slots[slots.length-1];
+  const liveLast = (now - lastSlot) < 5*60*1000;
+  const offlineSlots = liveLast ? slots.slice(0,-1) : slots;
+  let off = 0; offlineSlots.forEach(t=>{ off += runAutoRound(t, false); });
+  if (off) logActivity(`🕓 Pelatihan otomatis susulan: ${offlineSlots.length} slot terlewat, ${off} sesi`, null);
+  if (liveLast){ const n = runAutoRound(lastSlot, true); logActivity(`🕓 Slot pelatihan otomatis ${new Date(lastSlot).toTimeString().slice(0,5)}: ${n} agent berlatih`, null); }
+  refreshOpenPanels(); renderAgents(); refreshTrainUi(); syncAutoTrainBtn();
+}
+function saveAtLast(){ try{ localStorage.setItem('boc-office-autotrain-last', String(AT_LAST)); }catch(e){} }
+function syncAutoTrainBtn(){
+  const b = document.getElementById('btnAutoTrain'); if (!b) return;
+  const nx = new Date(nextSlotTs(Date.now())).toTimeString().slice(0,5);
+  b.textContent = '🕓 Auto-Latih: ' + (AUTO_TRAIN ? 'ON' : 'OFF');
+  b.title = 'Pelatihan skill otomatis 6x sehari (02, 06, 10, 14, 18, 22)' + (AUTO_TRAIN ? ' · berikutnya ' + nx : '');
+  b.style.opacity = AUTO_TRAIN ? '1' : '.6';
+}
+document.getElementById('btnAutoTrain').onclick = ()=>{
+  AUTO_TRAIN = !AUTO_TRAIN; try{ localStorage.setItem('boc-office-autotrain', AUTO_TRAIN?'on':'off'); }catch(e){}
+  if (AUTO_TRAIN){ AT_LAST = Date.now(); saveAtLast(); }
+  syncAutoTrainBtn(); refreshTrainUi();
+};
+setTimeout(()=>{ autoTrainTick(); syncAutoTrainBtn(); }, 1500);
+setInterval(autoTrainTick, 30000);
 
 let AUTO_LIFE = true;
 try { AUTO_LIFE = localStorage.getItem('boc-office-auto') !== 'off'; } catch(e){}
